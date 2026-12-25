@@ -22,3 +22,8 @@ evals/results/*
 *.key
 *secret*
 credentials*
+
+# The bundled app is a build artifact of tools/build_app.sh, and the
+# host status file is runtime output; both are regenerated locally.
+app/DeskPilot.app/
+app/host_status.jsonl

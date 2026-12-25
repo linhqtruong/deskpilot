@@ -20,3 +20,6 @@ typecheck:
 smoke:
 	$(PY) -m evals.harness --out evals/results/smoke
 	$(PY) -m evals.summarize evals/results/smoke
+.PHONY: app
+app:
+	bash tools/build_app.sh
