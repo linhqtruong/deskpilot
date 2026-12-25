@@ -12,6 +12,7 @@ from deskpilot import __version__
 from deskpilot.ledger import ConstraintLedger
 from deskpilot.orchestrator import Orchestrator
 from deskpilot.perception.ax import AXTreeProvider
+from deskpilot.perception.fake import FakeAXBackend, FakeAXNode
 from deskpilot.perception.service import PerceptionService
 from deskpilot.perception.vision import VisionProvider
 from deskpilot.providers.api import APIConfig, APIProvider
@@ -101,15 +102,24 @@ def test_orchestrator_run_waits_for_agent_loop_stage():
         orchestrator.run(Task(task_id="t-1", instruction="do a thing"))
 
 
-def test_perception_providers_wait_for_stage_2():
-    with pytest.raises(NotImplementedError):
-        AXTreeProvider().capture()
-    with pytest.raises(NotImplementedError):
-        VisionProvider().capture()
-    with pytest.raises(NotImplementedError):
-        VisionProvider().ground("shot-1", "the OK button")
-    with pytest.raises(NotImplementedError):
+def test_perception_providers_capture_in_stage_2(tmp_path):
+    backend = FakeAXBackend(FakeAXNode(role="AXWindow", title="Demo"))
+    view = AXTreeProvider(backend).capture()
+    assert view.frontmost_app == "FakeApp"
+    assert view.element_count == 1
+
+    with pytest.raises(RuntimeError):
         PerceptionService(()).capture()
+
+    class _StubScreenshot:
+        def capture_png(self, path, *, region=None):
+            path.write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    vision = VisionProvider(tmp_path, backend=_StubScreenshot())
+    shot = vision.capture()
+    assert shot.screenshot_ref is not None
+    with pytest.raises(NotImplementedError):
+        vision.ground(shot.screenshot_ref, "the OK button")
 
 
 def test_ollama_provider_requires_declared_capabilities():

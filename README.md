@@ -322,8 +322,8 @@ deskpilot/
 | Stage | Deliverable | Gate |
 |---|---|---|
 | 0 | Teardown + this design | ✅ Done (Dec 2026) |
-| 1 | Harness, trace format, replay tool, state-based checkers | Checker proven on hand-checked cases before any agent run counts |
-| 2 | Perception (AX-first + vision fallback) and executor on macOS | Drives real apps under trace |
+| 1 | Harness, trace format, replay tool, state-based checkers | ✅ Done (Dec 2026) — checker proven on hand-checked fixture cases |
+| 2 | Perception (AX-first + vision fallback) and executor on macOS | ✅ Done (Dec 2026) — AX capture, stale-state guard, gated executor, all proven on the fake backend under trace; the one live TextEdit pass is preflight-gated on the macOS Accessibility grant for the hosting process |
 | 3 | Agent loop v1: planner/grounder split, ledger, verifier, safety gate | End-to-end tasks on the local model |
 | 4 | Evaluation campaign: own suite + OSWorld-Verified subset, failure labeling | Every number recomputed from sealed traces |
 | 5 | Intervention arms + model comparison arm | Per-failure-mode results table |

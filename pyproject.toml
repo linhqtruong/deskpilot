@@ -12,6 +12,12 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13"]
+macos = [
+    "pyobjc-core>=10",
+    "pyobjc-framework-Cocoa>=10",
+    "pyobjc-framework-ApplicationServices>=10",
+    "pyobjc-framework-Quartz>=10",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -43,3 +49,12 @@ convention = "google"
 python_version = "3.12"
 strict = true
 warn_unused_configs = true
+
+# The pyobjc framework bindings are dynamically generated; the two
+# modules that touch them (perception/macos_ax.py, macos_input.py)
+# treat every framework value as Any at the boundary and convert
+# explicitly, so mypy does not follow into the bindings.
+[[tool.mypy.overrides]]
+module = ["ApplicationServices", "AppKit", "Quartz"]
+ignore_missing_imports = true
+follow_imports = "skip"
