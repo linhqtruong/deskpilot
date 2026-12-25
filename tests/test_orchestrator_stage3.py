@@ -506,3 +506,54 @@ def test_loop_refuses_an_action_the_resolved_element_does_not_offer(tmp_path):
     assert refusals
     assert all(s.verdict_passed is False for s in refusals)
     assert all("AXPress" in s.verdict_reason for s in refusals)
+
+
+def test_finish_gate_records_absent_criteria_relevance_in_its_verdict(tmp_path):
+    # The plan's single state-changing step (type the note) carries
+    # only a live-content criterion: its relevance is absent, and
+    # the gate record says so, beside the criteria mix. Relevance
+    # is recorded accounting — this run still certifies, because
+    # the sufficiency rule judges form, not relevance.
+    world = build_world(broken_save=False)
+    orchestrator, _approver = _loop(
+        world,
+        tmp_path,
+        planner=ScriptedPlanner(_plan_with_criteria((f"value of Note body is {NOTE_TEXT}",))),
+    )
+    result = orchestrator.run(_task())
+    assert result.outcome is Outcome.SUCCESS
+    trace = load_trace(Path(result.trace_path))
+    gate_record = trace.steps[-1]
+    assert gate_record.plan_instruction == "final verification (finish gate)"
+    assert (
+        "criteria relevance: durable criteria=0, state-changing steps=1, covered steps=0"
+        in gate_record.verdict_reason
+    )
+
+
+def test_finish_gate_records_present_relevance_and_still_judges_state(tmp_path):
+    # A durable-effect criterion makes the plan's relevance
+    # present — and buys nothing by itself: this one-step plan
+    # never saves, so the saved-value criterion fails against the
+    # final state and the gate refuses. Relevance is accounting,
+    # not a pass; the state is still what certifies.
+    world = build_world(broken_save=False)
+    orchestrator, _approver = _loop(
+        world,
+        tmp_path,
+        planner=ScriptedPlanner(_plan_with_criteria((f"saved value of Note body is {NOTE_TEXT}",))),
+        verifier=_PassEverything(),
+        finish_verifier=StateVerifier(world),
+    )
+    result = orchestrator.run(_task())
+    assert result.outcome is Outcome.FAILURE
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.VERIFICATION_GAP
+    trace = load_trace(Path(result.trace_path))
+    gate_record = trace.steps[-1]
+    assert gate_record.plan_instruction == "final verification (finish gate)"
+    assert gate_record.verdict_passed is False
+    assert (
+        "criteria relevance: durable criteria=1, state-changing steps=1, covered steps=1"
+        in gate_record.verdict_reason
+    )

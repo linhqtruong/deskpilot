@@ -11,7 +11,11 @@ Two implementations land with the agent loop in Stage 3:
   for a plan in a strict JSON shape and refuses anything else. Its
   prompt requires success criteria in the deterministic verifier's
   checkable forms (see :mod:`deskpilot.verifier`), so a plan the model
-  writes is a plan the machine can judge. It also carries a capability
+  writes is a plan the machine can judge — and it steers those
+  criteria at each step's *durable* effect (a save is judged against
+  the saved document, not the editor's live content), the
+  criteria-relevance contract whose absence produced a certified
+  false success in the Stage 3 live-model smoke. It also carries a capability
   declaration — the action kinds the *active* executor can actually
   perform — and refuses a plan that names any other kind: the Stage 3
   live-model smoke showed a planner happily planning click and
@@ -132,8 +136,24 @@ after the step:
   element absent: <element title>
   value of <element title> is <exact text>
   value of <element title> contains <text>
+  saved value of <element title> is <exact text>
+  saved value of <element title> contains <text>
   window title contains <text>
   frontmost app is <app name>
+The saved-value forms read the saved document — the element values as
+last persisted by a save — not the live screen.
+
+Criteria must test the step's durable effect. For every step that
+changes state, at least one success criterion must assert, in a
+positive form, the state that persists — the effect the step exists to
+bring about — not merely the widget's live content, and never the mere
+absence of something. A step that saves, sends, submits or otherwise
+commits work is judged against the saved artifact: text sitting in an
+editor is not a saved note. For such a step, use a saved-value
+criterion (saved value of <element title> is ...) that tests what was
+persisted. An absence criterion (element absent:) may accompany a
+durable-effect criterion; it may never be the only criterion a
+state-changing step carries.
 Define "done" before acting: a step without checkable criteria is a
 step that cannot be verified, and unverifiable steps are not planned."""
 

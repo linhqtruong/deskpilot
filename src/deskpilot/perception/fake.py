@@ -21,7 +21,7 @@ from deskpilot.perception.ax import DEFAULT_NODE_BUDGET, walk_ax_tree
 from deskpilot.perception.elements import AXElement, AXSnapshot
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 
 class FakeAXNode:
@@ -178,6 +178,16 @@ class FakeAXBackend:
             raise KeyError(f"no element at handle {handle!r}")
         node.assign_value(value)
         self.value_sets.append((handle, value))
+
+    def saved_values(self) -> Mapping[str, str | None] | None:
+        """The saved document's values: a plain scripted backend has none.
+
+        A bare :class:`FakeAXBackend` models no save semantics, so
+        it records no saved document; scripted worlds with a save
+        (the demo's notes world) override this with the values
+        their save persisted.
+        """
+        return None
 
     def focus(self, handle: str) -> None:
         """Mark the scripted node focused and record the focus."""

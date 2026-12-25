@@ -145,3 +145,21 @@ def test_model_planner_assigns_indices_in_order():
     assert [step.index for step in plan.steps] == [0, 1]
     assert plan.steps[0].action is None
     assert plan.steps[0].target == ""
+
+
+def test_model_planner_prompt_steers_criteria_at_the_durable_effect():
+    provider = FakeProvider(CAPS, replies=[_plan_json()])
+    ModelPlanner(provider).decompose(TASK, STATE)
+    (_call,) = provider.calls
+    system, _user = _call
+    # The saved-value forms are offered, in the checkable-forms list.
+    assert "saved value of <element title> is <exact text>" in system.content
+    assert "saved value of <element title> contains <text>" in system.content
+    # And the steering itself: criteria test the durable effect, a
+    # save is judged against the saved artifact, and an absence
+    # criterion may accompany a durable-effect criterion but never
+    # substitute for one on a state-changing step.
+    assert "Criteria must test the step's durable effect." in system.content
+    assert "editor is not a saved note" in system.content
+    assert "may accompany a" in system.content
+    assert "it may never be the only criterion a" in system.content

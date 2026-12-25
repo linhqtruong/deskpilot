@@ -13,7 +13,14 @@ from pathlib import Path
 from deskpilot.replay import format_trace
 from deskpilot.trace import load_trace
 from deskpilot.types import FailureCategory, Outcome
-from evals.stage3_demo import NOTE_TEXT, main, run_stuck_scenario, run_success_scenario
+from evals.stage3_demo import (
+    NOTE_TEXT,
+    SAVE_HANDLE,
+    build_world,
+    main,
+    run_stuck_scenario,
+    run_success_scenario,
+)
 
 
 def test_success_scenario_closes_verified_and_replays(tmp_path: Path):
@@ -60,3 +67,26 @@ def test_demo_main_runs_both_scenarios(tmp_path: Path):
     assert main(["--out", str(tmp_path)]) == 0
     assert (tmp_path / "success" / "trace.jsonl").is_file()
     assert (tmp_path / "stuck" / "trace.jsonl").is_file()
+
+
+def test_working_world_records_the_saved_document_on_save():
+    world = build_world(broken_save=False)
+    assert world.saved_values() is None
+    world.capture_snapshot()
+    world.set_value("w/0", NOTE_TEXT)
+    world.perform_action(SAVE_HANDLE, "AXPress")
+    saved = world.saved_values()
+    assert saved is not None
+    assert saved["w/0"] == NOTE_TEXT
+
+
+def test_broken_world_records_no_saved_document():
+    # The press is performed and recorded; nothing is persisted.
+    # The typed text lives in the editor only — the distinction
+    # saved-value criteria exist to judge.
+    world = build_world(broken_save=True)
+    world.capture_snapshot()
+    world.set_value("w/0", NOTE_TEXT)
+    world.perform_action(SAVE_HANDLE, "AXPress")
+    assert len(world.performed) == 1
+    assert world.saved_values() is None

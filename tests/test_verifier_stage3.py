@@ -11,14 +11,17 @@ import json
 from deskpilot.perception.fake import FakeAXBackend, FakeAXNode
 from deskpilot.providers.base import ModelCapabilities
 from deskpilot.providers.fake import FakeProvider
-from deskpilot.types import StateView
+from deskpilot.types import ActionKind, PlanStep, StateView
 from deskpilot.verifier import (
     CriterionForm,
     ModelVerifier,
     StateVerifier,
     classify_criterion,
     criteria_mix,
+    is_durable_criterion,
+    plan_criteria_relevance,
 )
+from evals.stage3_demo import NOTE_TEXT, SAVE_HANDLE, build_world
 
 CAPS = ModelCapabilities(
     model_id="fake-judge",
@@ -263,3 +266,129 @@ def test_criteria_mix_counts_by_form_zero_filled():
     )
     assert mix == {"positive": 1, "absence": 2, "uncheckable": 1}
     assert criteria_mix(()) == {"positive": 0, "absence": 0, "uncheckable": 0}
+
+
+# -- Saved-value criteria ---------------------------------------------------------
+
+
+def _typed_world(*, broken_save: bool):
+    """A notes world with the note typed and Save pressed.
+
+    The live content is identical in the working and broken
+    worlds — the note was typed in both. Only the working world's
+    Save persisted anything.
+    """
+    world = build_world(broken_save=broken_save)
+    world.capture_snapshot()
+    world.set_value("w/0", NOTE_TEXT)
+    world.perform_action(SAVE_HANDLE, "AXPress")
+    return world
+
+
+def test_saved_value_criterion_reads_the_saved_document():
+    world = _typed_world(broken_save=False)
+    state = world.capture_snapshot().state_view()
+    verifier = StateVerifier(world)
+    assert verifier.verify([f"saved value of Note body is {NOTE_TEXT}"], state).passed
+    assert verifier.verify(["saved value of Note body contains stage 3"], state).passed
+
+
+def test_saved_value_criterion_fails_in_a_broken_save_world():
+    # The decisive contrast: the live-content criterion passes in
+    # the broken world (the text is right there in the editor);
+    # the saved-value criterion fails, because nothing was saved.
+    # A gate judging savedness can no longer certify this world.
+    world = _typed_world(broken_save=True)
+    state = world.capture_snapshot().state_view()
+    verifier = StateVerifier(world)
+    assert verifier.verify([f"value of Note body is {NOTE_TEXT}"], state).passed
+    verdict = verifier.verify([f"saved value of Note body is {NOTE_TEXT}"], state)
+    assert not verdict.passed
+    assert "has not been saved" in verdict.evidence[0]
+
+
+def test_saved_value_criterion_fails_before_any_save():
+    world = build_world(broken_save=False)
+    state = world.capture_snapshot().state_view()
+    verdict = StateVerifier(world).verify([f"saved value of Note body is {NOTE_TEXT}"], state)
+    assert not verdict.passed
+
+
+def test_saved_value_criterion_fails_closed_without_a_saved_document():
+    backend = _backend()
+    state = _state(backend)
+    verdict = StateVerifier(backend).verify(["saved value of Note body is x"], state)
+    assert not verdict.passed
+    assert "no saved document" in verdict.evidence[0]
+    # And with no backend at all: uncheckable, not passed.
+    verdict = StateVerifier().verify(["saved value of Note body is x"], state)
+    assert not verdict.passed
+
+
+def test_saved_value_criterion_fails_closed_on_an_unresolvable_reference():
+    world = _typed_world(broken_save=False)
+    state = world.capture_snapshot().state_view()
+    verdict = StateVerifier(world).verify(["saved value of Missing is x"], state)
+    assert not verdict.passed
+    assert "did not resolve" in verdict.evidence[0]
+
+
+def test_saved_value_criterion_must_be_in_a_checkable_form():
+    world = _typed_world(broken_save=False)
+    state = world.capture_snapshot().state_view()
+    verdict = StateVerifier(world).verify(["saved value of Note body"], state)
+    assert not verdict.passed
+    assert "not in a checkable form" in verdict.evidence[0]
+
+
+def test_classify_saved_value_criteria_by_form():
+    # Saved-value forms are positive state assertions when they
+    # parse — the form the verifier would judge them under — and
+    # uncheckable when they do not.
+    assert classify_criterion(f"saved value of Note body is {NOTE_TEXT}") is CriterionForm.POSITIVE
+    assert classify_criterion("saved value of Note body contains x") is CriterionForm.POSITIVE
+    assert classify_criterion("saved value of Note body") is CriterionForm.UNCHECKABLE
+
+
+def test_is_durable_criterion_names_only_saved_value_forms():
+    assert is_durable_criterion(f"saved value of Note body is {NOTE_TEXT}")
+    assert is_durable_criterion("saved value of Note body contains stage")
+    assert not is_durable_criterion(f"value of Note body is {NOTE_TEXT}")
+    assert not is_durable_criterion("element absent: Delete confirmation")
+    # An unparseable saved-value attempt tests nothing.
+    assert not is_durable_criterion("saved value of Note body")
+
+
+def _plan_step(index, action, criteria) -> PlanStep:
+    return PlanStep(
+        index=index,
+        instruction=f"step {index}",
+        success_criteria=criteria,
+        target="",
+        action=action,
+        text=None,
+    )
+
+
+def test_plan_criteria_relevance_counts_durable_coverage():
+    steps = (
+        # State-changing, live-content criterion only: uncovered.
+        _plan_step(0, ActionKind.TYPE_TEXT, (f"value of Note body is {NOTE_TEXT}",)),
+        # State-changing, saved-value criterion: covered.
+        _plan_step(1, ActionKind.AX_ACTION, (f"saved value of Note body is {NOTE_TEXT}",)),
+        # A durable criterion on a non-state-changing step counts
+        # toward the plan's durable total but covers nothing.
+        _plan_step(2, ActionKind.WAIT, ("saved value of Note body contains stage",)),
+        _plan_step(3, None, (f"saved value of Note body is {NOTE_TEXT}",)),
+    )
+    assert plan_criteria_relevance(steps) == {
+        "durable_criteria": 3,
+        "state_changing_steps": 2,
+        "covered_steps": 1,
+    }
+    absence_only = (_plan_step(0, ActionKind.TYPE_TEXT, ("element absent: Delete confirmation",)),)
+    assert plan_criteria_relevance(absence_only) == {
+        "durable_criteria": 0,
+        "state_changing_steps": 1,
+        "covered_steps": 0,
+    }

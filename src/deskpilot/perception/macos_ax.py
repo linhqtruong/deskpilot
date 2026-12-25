@@ -24,7 +24,7 @@ from deskpilot.perception.ax import DEFAULT_NODE_BUDGET, AXNode, walk_ax_tree
 from deskpilot.perception.elements import AXElement, AXSnapshot
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 _MAX_VALUE_CHARS = 500
 """Cap on element value text kept in a snapshot."""
@@ -243,6 +243,17 @@ class MacAXBackend:
     def last_snapshot(self) -> AXSnapshot | None:
         """The most recently stored snapshot, if any."""
         return self._last_snapshot
+
+    def saved_values(self) -> Mapping[str, str | None] | None:
+        """The saved document's values: this backend records none.
+
+        The accessibility tree exposes the live document, not the
+        file a save persisted; until a document-reading backend
+        exists, the honest answer is no saved document — and the
+        verifier's saved-value criteria fail closed on it rather
+        than passing on the live tree's say-so.
+        """
+        return None
 
     def live_element(self, handle: str) -> AXElement | None:
         """Re-read ``handle`` from the live tree (fresh walk)."""

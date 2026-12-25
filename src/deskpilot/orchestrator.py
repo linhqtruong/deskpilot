@@ -30,7 +30,11 @@ The loop, as implemented in Stage 3:
    certification however its criteria check out, because
    absence-only criteria can all hold where the task's effect never
    happened (see :mod:`deskpilot.verifier` for the rule's rationale
-   and its documented delete-task resolution).
+   and its documented delete-task resolution). Every gate verdict
+   also records the plan's criteria relevance — its durable-effect
+   coverage of its state-changing steps — as accounting beside
+   the criteria mix; the record, not a second rule, is what the
+   relevance measurement is built from.
 
 With a recorder supplied, the orchestrator is the trace's writer: one
 step record per loop step (plus one for the finish gate), carrying the
@@ -73,7 +77,7 @@ from deskpilot.types import (
     Task,
     Verdict,
 )
-from deskpilot.verifier import criteria_mix
+from deskpilot.verifier import criteria_mix, plan_criteria_relevance
 
 if TYPE_CHECKING:
     from deskpilot.executor import ActionExecutor
@@ -676,10 +680,25 @@ class Orchestrator:
         # as it holds its criteria resolution. The rule and its
         # rationale (including the delete-task tension and its
         # documented resolution) live in deskpilot.verifier.
+        # Beside the mix, the verdict also records the plan's
+        # criteria *relevance* — how many of its state-changing
+        # steps carry a durable-effect criterion — computed from
+        # the same plan. Relevance is accounting, not a second
+        # rule: the sufficiency decision above is unchanged by it.
+        # It is recorded because form alone certified a false
+        # success twice (generations 4 and 5: a positive live-
+        # content criterion on a world whose note was never
+        # saved), and the record is where the measurement lives.
         mix = criteria_mix(all_criteria)
         mix_suffix = (
             f" (criteria mix: positive={mix['positive']}, absence={mix['absence']}, "
             f"uncheckable={mix['uncheckable']})"
+        )
+        relevance = plan_criteria_relevance(plan.steps)
+        relevance_suffix = (
+            f" (criteria relevance: durable criteria={relevance['durable_criteria']}, "
+            f"state-changing steps={relevance['state_changing_steps']}, "
+            f"covered steps={relevance['covered_steps']})"
         )
         if mix["positive"] == 0:
             if all_criteria:
@@ -694,7 +713,7 @@ class Orchestrator:
                     "criteria insufficiency: the plan carries no success criteria "
                     "at all; there is no positive state assertion to certify"
                 )
-            final_verdict = Verdict(passed=False, reason=gap + mix_suffix)
+            final_verdict = Verdict(passed=False, reason=gap + mix_suffix + relevance_suffix)
         else:
             try:
                 gate_verdict = gate.verify(all_criteria, final_state)
@@ -704,7 +723,7 @@ class Orchestrator:
             final_verdict = Verdict(
                 passed=gate_verdict.passed,
                 evidence=gate_verdict.evidence,
-                reason=base_reason + mix_suffix,
+                reason=base_reason + mix_suffix + relevance_suffix,
             )
         record(
             StepRecord(

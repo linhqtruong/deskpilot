@@ -19,6 +19,8 @@ Two implementations:
   - ``element exists: <reference>`` / ``element absent: <reference>``
   - ``value of <reference> is <exact text>``
   - ``value of <reference> contains <text>``
+  - ``saved value of <reference> is <exact text>``
+  - ``saved value of <reference> contains <text>``
   - ``window title contains <text>``
   - ``frontmost app is <app name>``
 
@@ -60,6 +62,30 @@ Two implementations:
   carry one positive assertion about a task-referent state, such
   as the post-state of the deleted item's container or parent,
   rather than certify on the absence alone.
+
+  The sufficiency rule governs criteria *form*; it cannot govern
+  criteria *relevance* — whether a positive assertion tests the
+  effect that matters. A live-content assertion (``value of Note
+  body is …``) is positive in form and holds the moment text is
+  typed, in a world where the note is never saved: generations 4
+  and 5 of the smoke both certified the broken-Save world on
+  exactly such a criterion. The grammar's answer is the
+  **saved-value** forms: they read the backend's *saved document*
+  — the element values as last persisted by a save — instead of
+  the live tree, so a criterion can test savedness itself. The
+  reference resolves through the shared resolver like every other
+  element reference; the value compared is the resolved element's
+  saved value. A backend that records no saved document (nothing
+  was ever saved, or the platform exposes none) fails the
+  criterion: unsaved is unverified, never passed on faith.
+  :func:`plan_criteria_relevance` accounts for the distinction
+  per plan — how many of a plan's state-changing steps carry a
+  durable-effect (saved-value) criterion — and the finish gate
+  records it in its verdict reason beside the criteria mix, so
+  the sealed trace holds relevance accounting exactly as it
+  holds the form mix. Steering the planner to *write* such
+  criteria is the planner's side of the same contract (see
+  :mod:`deskpilot.planner`).
 - :class:`ModelVerifier` asks a model through the provider seam and
   parses a strict JSON verdict. It judges from the state's *evidence
   view* (:meth:`~deskpilot.perception.elements.AXSnapshot.evidence`):
@@ -82,7 +108,7 @@ from deskpilot.perception.resolution import (
     resolve_element,
 )
 from deskpilot.providers.base import ChatMessage, parse_json_object
-from deskpilot.types import StateView, Verdict
+from deskpilot.types import ActionKind, PlanStep, StateView, Verdict
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -100,10 +126,10 @@ class CriterionForm(enum.Enum):
     kind of evidence it demands:
 
     - ``POSITIVE``: the criterion asserts a state fact — an element
-      exists, a value reads as stated, the window title contains
-      the named text, the frontmost app is the named app. A passing
-      positive criterion is evidence that something the plan set
-      out to bring about is actually there.
+      exists, a value (live or saved) reads as stated, the window
+      title contains the named text, the frontmost app is the
+      named app. A passing positive criterion is evidence that
+      something the plan set out to bring about is actually there.
     - ``ABSENCE``: the criterion asserts a non-existence
       (``element absent:``). A passing absence criterion is
       evidence only that something is *not* there — never that the
@@ -148,6 +174,9 @@ def classify_criterion(criterion: str) -> CriterionForm:
         return CriterionForm.POSITIVE
     if lowered.startswith("element absent:"):
         return CriterionForm.ABSENCE
+    if lowered.startswith("saved value of "):
+        parsed = _parse_value_criterion(text[len("saved value of ") :])
+        return CriterionForm.POSITIVE if parsed is not None else CriterionForm.UNCHECKABLE
     if lowered.startswith("value of "):
         parsed = _parse_value_criterion(text[len("value of ") :])
         return CriterionForm.POSITIVE if parsed is not None else CriterionForm.UNCHECKABLE
@@ -156,6 +185,80 @@ def classify_criterion(criterion: str) -> CriterionForm:
     if lowered.startswith("frontmost app is "):
         return CriterionForm.POSITIVE
     return CriterionForm.UNCHECKABLE
+
+
+def is_durable_criterion(criterion: str) -> bool:
+    """Whether ``criterion`` tests a durable effect: a saved value.
+
+    A durable-effect criterion asserts something about the saved
+    document — the state that persists — rather than about the
+    live widget tree. Only the parseable saved-value forms
+    qualify: an unparseable saved-value attempt is uncheckable
+    text, evidence of nothing, exactly as the classifier treats
+    it. This is the relevance distinction the criteria-form mix
+    cannot see (see the module docstring): a live-content
+    criterion and a saved-value criterion are both POSITIVE in
+    form, but only the second tests savedness.
+    """
+    text = criterion.strip()
+    if not text.lower().startswith("saved value of "):
+        return False
+    return _parse_value_criterion(text[len("saved value of ") :]) is not None
+
+
+STATE_CHANGING_ACTION_KINDS: frozenset[ActionKind] = frozenset(
+    {
+        ActionKind.AX_ACTION,
+        ActionKind.CLICK,
+        ActionKind.TYPE_TEXT,
+        ActionKind.KEY_PRESS,
+        ActionKind.SHELL,
+        ActionKind.APPLESCRIPT,
+    }
+)
+"""Action kinds whose execution applies an effect to the world.
+
+Activating, clicking, typing, key presses and script execution
+change the state the task acts on. ``scroll`` is view-only (it
+moves what is shown, not what is true) and ``wait`` applies no
+effect at all, so neither makes a step state-changing for
+criteria-relevance purposes; a step with no declared action kind
+declares no effect either.
+"""
+
+
+def plan_criteria_relevance(steps: Sequence[PlanStep]) -> dict[str, int]:
+    """A plan's criteria relevance: durable-effect coverage of its steps.
+
+    Counts, over the plan's steps: ``state_changing_steps`` (steps
+    whose declared action kind applies an effect — see
+    :data:`STATE_CHANGING_ACTION_KINDS`), ``covered_steps`` (of
+    those, the steps carrying at least one durable-effect
+    criterion — see :func:`is_durable_criterion`), and
+    ``durable_criteria`` (durable-effect criteria in the whole
+    plan). A state-changing step whose criteria test only live
+    widget state or absences is *uncovered*: its criteria can all
+    hold while the step's durable effect never happened — the
+    criteria-relevance defect behind the broken-Save false
+    successes of smoke generations 4 and 5.
+    """
+    state_changing = 0
+    covered = 0
+    durable = 0
+    for step in steps:
+        durable_in_step = sum(
+            1 for criterion in step.success_criteria if is_durable_criterion(criterion)
+        )
+        durable += durable_in_step
+        if step.action in STATE_CHANGING_ACTION_KINDS:
+            state_changing += 1
+            if durable_in_step:
+                covered += 1
+    return {
+        "durable_criteria": durable,
+        "state_changing_steps": state_changing,
+        "covered_steps": covered,
+    }
 
 
 def criteria_mix(criteria: Sequence[str]) -> dict[str, int]:
@@ -251,6 +354,8 @@ class StateVerifier:
         if lowered.startswith("element absent:"):
             title = text.split(":", 1)[1].strip()
             return self._element_check(snapshot, title, want_present=False)
+        if lowered.startswith("saved value of "):
+            return self._saved_value_check(text[len("saved value of ") :], snapshot)
         if lowered.startswith("value of "):
             return self._value_check(text[len("value of ") :], snapshot)
         if lowered.startswith("window title contains "):
@@ -312,6 +417,79 @@ class StateVerifier:
         return (
             False,
             f"element {reference!r} is present but must be absent ({described})",
+            path,
+        )
+
+    def _saved_value_check(
+        self, rest: str, snapshot: AXSnapshot | None
+    ) -> tuple[bool, str, str | None]:
+        """Check a ``saved value of <reference> is/contains <text>`` criterion.
+
+        The reference resolves through the shared resolver, like
+        every element criterion; the value compared is the resolved
+        element's value in the backend's saved document — what a
+        save persisted — never its live value. Fail-closed
+        throughout: no snapshot, an unresolvable reference, a
+        backend that records no saved document, or an element with
+        no saved value each fail the criterion with the reason
+        stated. Unsaved is unverified, never passed on faith.
+        """
+        parsed = _parse_value_criterion(rest)
+        if parsed is None:
+            return False, f"criterion 'saved value of {rest}' is not in a checkable form", None
+        title, expected, contains = parsed
+        if snapshot is None:
+            return (
+                False,
+                f"saved-value criterion for {title!r} cannot be checked: no snapshot",
+                None,
+            )
+        try:
+            resolved = resolve_element(snapshot, title)
+        except ResolutionRefused as refused:
+            token: str = refused.resolution_path or "refused"
+            return (
+                False,
+                f"element reference {title!r} did not resolve ({token}): {refused}",
+                token,
+            )
+        element, path = resolved.element, resolved.resolution_path
+        described = StateVerifier._describe(element, path)
+        if self._backend is None:
+            return (
+                False,
+                f"saved-value criterion for {title!r} cannot be checked: no backend "
+                f"holds the saved document ({described})",
+                path,
+            )
+        saved = self._backend.saved_values()
+        if saved is None:
+            return (
+                False,
+                f"element {title!r} has no saved value: no saved document is "
+                f"recorded — the document has not been saved ({described})",
+                path,
+            )
+        if element.handle not in saved:
+            return (
+                False,
+                f"element {title!r} has no saved value in the saved document ({described})",
+                path,
+            )
+        value = saved[element.handle] or ""
+        if contains:
+            if expected.lower() in value.lower():
+                return True, f"saved value of {title!r} contains {expected!r} ({described})", path
+            return (
+                False,
+                f"saved value of {title!r} is {value!r}, lacking {expected!r} ({described})",
+                path,
+            )
+        if value.strip() == expected:
+            return True, f"saved value of {title!r} is {expected!r} ({described})", path
+        return (
+            False,
+            f"saved value of {title!r} is {value!r}, not {expected!r} ({described})",
             path,
         )
 
@@ -427,10 +605,13 @@ class ModelVerifier:
 
 
 __all__ = [
+    "STATE_CHANGING_ACTION_KINDS",
     "CriterionForm",
     "ModelVerifier",
     "StateVerifier",
     "Verifier",
     "classify_criterion",
     "criteria_mix",
+    "is_durable_criterion",
+    "plan_criteria_relevance",
 ]

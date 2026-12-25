@@ -68,10 +68,15 @@ SAVE_HANDLE = "w/1"
 class NotesWorld(FakeAXBackend):
     """A fake notes window whose Save button works — or does not.
 
-    Pressing Save sets the status element's value to ``"Saved"``,
-    unless the world was built broken, in which case the press is
-    recorded and the world pointedly does not change: the stuck
-    scenario's whole point.
+    Pressing Save sets the status element's value to ``"Saved"``
+    and records the saved document — every element's value as the
+    save persisted it, the durable state a saved-value criterion
+    reads — unless the world was built broken, in which case the
+    press is recorded and the world pointedly does not change: no
+    status flip, no saved document. The stuck scenario's whole
+    point, and the false-success scenarios': in the broken world
+    the note's text sits in the editor, live as can be, and was
+    never saved.
     """
 
     def __init__(self, root: FakeAXNode, *, status: FakeAXNode, broken_save: bool) -> None:
@@ -79,12 +84,21 @@ class NotesWorld(FakeAXBackend):
         super().__init__(root, app_name="DemoNotes", window_title="Demo Notes")
         self._status = status
         self._broken_save = broken_save
+        self._saved_values: dict[str, str | None] | None = None
 
     def perform_action(self, handle: str, action_name: str) -> None:
-        """Record the action; a working Save marks the note saved."""
+        """Record the action; a working Save marks and persists the note."""
         super().perform_action(handle, action_name)
         if handle == SAVE_HANDLE and not self._broken_save:
             self._status.assign_value("Saved")
+            snapshot = self._snapshot_now()
+            self._saved_values = {element.handle: element.value for element in snapshot.elements}
+
+    def saved_values(self) -> dict[str, str | None] | None:
+        """The saved document's values by handle, once a save persisted them."""
+        if self._saved_values is None:
+            return None
+        return dict(self._saved_values)
 
 
 def build_world(*, broken_save: bool) -> NotesWorld:

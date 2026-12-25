@@ -23,7 +23,7 @@ from deskpilot.perception.elements import AXElement, AXSnapshot, ElementFrame
 from deskpilot.types import StateView
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 DEFAULT_NODE_BUDGET = 512
 """Default cap on elements captured per snapshot."""
@@ -157,6 +157,20 @@ class AXBackend(Protocol):
 
     def focus(self, handle: str) -> None:
         """Give keyboard focus to the element named by ``handle``."""
+        ...
+
+    def saved_values(self) -> Mapping[str, str | None] | None:
+        """The saved document's element values, by handle, if recorded.
+
+        The saved document is the state a save persisted — the
+        durable counterpart of the live tree. Returns ``None`` when
+        this backend records no saved document (nothing has been
+        saved through it, or the platform exposes no saved state
+        to it); a mapping from element handle to the value that
+        element held in the saved document otherwise. The state
+        verifier's saved-value criteria read exactly this, and
+        fail closed when it is ``None``: unsaved is unverified.
+        """
         ...
 
 

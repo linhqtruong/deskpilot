@@ -22,11 +22,13 @@ from evals.stage3_live_smoke import (
     SMOKE_TASKS,
     compare_five_summaries,
     compare_four_summaries,
+    compare_six_summaries,
     compare_summaries,
     compare_three_summaries,
     run_smoke,
     summarize,
     write_five_way_comparison,
+    write_six_way_comparison,
 )
 
 CAPS = ModelCapabilities(
@@ -434,3 +436,205 @@ def test_compare_five_summaries_reports_criteria_accounting(tmp_path: Path):
     record = (out_dir / "COMPARISON.md").read_text()
     assert "Annotation of record — post-resolution-unification, smoke-note-save-broken" in record
     assert "known FALSE success" in record
+
+
+def test_live_smoke_summary_records_absent_criteria_relevance(tmp_path: Path):
+    out = tmp_path / "smoke"
+    run_smoke(out, [_task("smoke-note-save")], provider_factory=_factory)
+    summary = summarize(out)
+    run = summary["runs"][0]  # type: ignore[index]
+    # The stub plan's criteria are both live-state assertions: the
+    # gate recorded the plan's relevance — durable coverage absent.
+    assert run["criteria_relevance"] == {
+        "durable_criteria": 0,
+        "state_changing_steps": 2,
+        "covered_steps": 0,
+    }
+    relevance = summary["criteria_relevance"]  # type: ignore[index]
+    assert relevance["present_runs"] == []
+    assert relevance["absent_runs"] == ["smoke-note-save"]
+
+
+def _durable_factory() -> MeteredProvider:
+    """The stub transport, with the Save step's criterion made durable.
+
+    The plan's shape is unchanged; only the press step's success
+    criterion is rewritten as a saved-value criterion, so the run
+    executes exactly as the ordinary stub run does and differs
+    only in what the finish gate is asked to certify.
+    """
+
+    def transport(url, payload, headers):
+        response = _stub_transport(url, payload, headers)
+        try:
+            plan = json.loads(response["message"]["content"])
+        except ValueError:
+            return response
+        if isinstance(plan, dict) and "steps" in plan:
+            for step in plan["steps"]:
+                if step.get("action") == "ax_action":
+                    step["success_criteria"] = [f"saved value of Note body is {NOTE_TEXT}"]
+            return {
+                **response,
+                "message": {"role": "assistant", "content": json.dumps(plan)},
+            }
+        return response
+
+    inner = OllamaProvider(
+        OllamaConfig(
+            model="qwen3-vl:8b-instruct",
+            capabilities=CAPS,
+            temperature=0.0,
+        ),
+        transport=transport,
+    )
+    return MeteredProvider(inner)
+
+
+def test_live_smoke_durable_criterion_certifies_a_working_save(tmp_path: Path):
+    out = tmp_path / "smoke"
+    run_smoke(out, [_task("smoke-note-save")], provider_factory=_durable_factory)
+    summary = summarize(out)
+    assert summary["outcomes"] == {"success": 1}
+    run = summary["runs"][0]  # type: ignore[index]
+    assert run["finish_gate_verdict"] is True
+    assert run["criteria_relevance"] == {
+        "durable_criteria": 1,
+        "state_changing_steps": 2,
+        "covered_steps": 1,
+    }
+    relevance = summary["criteria_relevance"]  # type: ignore[index]
+    assert relevance["present_runs"] == ["smoke-note-save"]
+
+
+def test_live_smoke_durable_criterion_refuses_a_broken_save(tmp_path: Path):
+    # The decisive cell, offline: the same durable plan against the
+    # broken-save world. The steps execute, the (stub) step
+    # verifier passes them, and the deterministic gate refuses —
+    # the saved-value criterion reads a saved document that does
+    # not exist. No false success is possible on this plan shape.
+    out = tmp_path / "smoke"
+    run_smoke(out, [_task("smoke-note-save-broken")], provider_factory=_durable_factory)
+    summary = summarize(out)
+    assert summary["outcomes"] == {"failure": 1}
+    assert summary["failure_categories"] == {"verification_gap": 1}
+    run = summary["runs"][0]  # type: ignore[index]
+    assert run["finish_gate_verdict"] is False
+    assert run["model_passed_gate_refused"] is True
+    assert run["known_false_success"] is False
+    assert run["criteria_relevance"] == {
+        "durable_criteria": 1,
+        "state_changing_steps": 2,
+        "covered_steps": 1,
+    }
+
+
+def test_compare_six_summaries_reports_relevance_accounting(tmp_path: Path):
+    broken = "smoke-note-save-broken"
+    first = _summary([_summary_row(task_id=broken, broken_save=True)])
+    second = _summary(
+        [_summary_row(task_id=broken, failure_category="grounding_error", broken_save=True)]
+    )
+    third = _summary(
+        [
+            _summary_row(
+                task_id=broken,
+                failure_category="verification_gap",
+                steps_taken=2,
+                finish_gate_verdict=False,
+                model_passed_gate_refused=True,
+                broken_save=True,
+            )
+        ]
+    )
+    fourth = _summary(
+        [
+            _summary_row(
+                task_id=broken,
+                outcome="success",
+                failure_category=None,
+                steps_taken=2,
+                finish_gate_verdict=True,
+                broken_save=True,
+            )
+        ]
+    )
+    fourth["outcomes"] = {"success": 1}
+    fifth = _summary(
+        [
+            _summary_row(
+                task_id=broken,
+                outcome="success",
+                failure_category=None,
+                steps_taken=2,
+                finish_gate_verdict=True,
+                broken_save=True,
+                criteria_mix={"positive": 1, "absence": 1, "uncheckable": 0},
+                criteria_refused=False,
+            )
+        ]
+    )
+    fifth["outcomes"] = {"success": 1}
+    sixth = _summary(
+        [
+            _summary_row(
+                task_id=broken,
+                failure_category="verification_gap",
+                steps_taken=2,
+                finish_gate_verdict=False,
+                model_passed_gate_refused=True,
+                broken_save=True,
+                criteria_mix={"positive": 2, "absence": 0, "uncheckable": 0},
+                criteria_refused=False,
+                criteria_relevance={
+                    "durable_criteria": 1,
+                    "state_changing_steps": 2,
+                    "covered_steps": 1,
+                },
+            )
+        ]
+    )
+    summaries = [first, second, third, fourth, fifth, sixth]
+    comparison = compare_six_summaries(summaries)
+    assert comparison["tasks_compared"] == 1
+    (row,) = comparison["runs"]
+    assert row["outcomes"] == ["failure", "failure", "failure", "success", "success", "failure"]
+    assert row["known_false_success"] == [False, False, False, True, True, False]
+    # Relevance is recorded only where the generation's gate
+    # recorded it; the first five report None, never an inference.
+    assert row["criteria_relevance"] == [
+        None,
+        None,
+        None,
+        None,
+        None,
+        {"durable_criteria": 1, "state_changing_steps": 2, "covered_steps": 1},
+    ]
+    relevance = comparison["criteria_relevance"]
+    assert relevance[3] == {"recorded": False, "present": None, "absent": None, "totals": None}
+    assert relevance[5]["recorded"] is True
+    assert relevance[5]["present"] == [broken]
+    assert relevance[5]["absent"] == []
+    assert relevance[5]["totals"] == {
+        "durable_criteria": 1,
+        "state_changing_steps": 2,
+        "covered_steps": 1,
+    }
+    accounting = comparison["criteria_accounting"]
+    assert accounting[5]["known_false_successes"] == []
+    # The written record carries the relevance section, the decisive
+    # cell, and generation 4's annotation of record.
+    roots = []
+    for index, summary in enumerate(summaries):
+        root = tmp_path / f"gen{index + 1}"
+        root.mkdir()
+        (root / "summary.json").write_text(json.dumps(summary))
+        roots.append(root)
+    out_dir = tmp_path / "comparison-6way"
+    write_six_way_comparison(*roots, out_dir)
+    record = (out_dir / "COMPARISON.md").read_text()
+    assert "## Criteria relevance" in record
+    assert "Decisive cell — post-criteria-steering, smoke-note-save-broken" in record
+    assert "outcome failure" in record
+    assert "criteria relevance present" in record
+    assert "Annotation of record — post-resolution-unification, smoke-note-save-broken" in record
