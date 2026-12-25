@@ -20,6 +20,7 @@ from deskpilot.providers.ollama import OllamaConfig, OllamaProvider
 from evals.stage3_demo import NOTE_TEXT
 from evals.stage3_live_smoke import (
     SMOKE_TASKS,
+    compare_four_summaries,
     compare_summaries,
     compare_three_summaries,
     run_smoke,
@@ -220,3 +221,60 @@ def test_compare_three_summaries_reports_all_three_generations():
     # Generations whose summaries predate path recording report None,
     # never an inferred count.
     assert comparison["grounding_by_path"] == [None, None, {"title": 2}]
+
+
+def test_compare_four_summaries_reports_all_four_generations():
+    first = _summary([_summary_row()])
+    second = _summary(
+        [_summary_row(failure_category="grounding_error", steps_taken=0, tokens_in=90)]
+    )
+    third = _summary(
+        [
+            _summary_row(
+                failure_category="verification_gap",
+                steps_taken=2,
+                finish_gate_verdict=False,
+                model_passed_gate_refused=True,
+            )
+        ]
+    )
+    third["grounding_by_path"] = {"title": 1, "role": 1}
+    third["grounding_failures"] = 0
+    fourth = _summary(
+        [
+            _summary_row(
+                outcome="success",
+                failure_category=None,
+                steps_taken=2,
+                tokens_in=80,
+                tokens_out=40,
+                finish_gate_verdict=True,
+            )
+        ]
+    )
+    fourth["grounding_by_path"] = {"title": 2}
+    fourth["grounding_failures"] = 0
+    fourth["criteria_by_path"] = {"role": 1, "title": 1}
+    fourth["actionability_refusals"] = 0
+    comparison = compare_four_summaries([first, second, third, fourth])
+    assert comparison["tasks_compared"] == 1
+    (row,) = comparison["runs"]
+    assert row["outcomes"] == ["failure", "failure", "failure", "success"]
+    assert row["primary_labels"] == [
+        "planning_error",
+        "grounding_error",
+        "verification_gap",
+        None,
+    ]
+    assert row["steps"] == [4, 0, 2, 2]
+    assert row["tokens_total"] == [150, 140, 150, 120]
+    assert row["finish_gate_verdicts"] == [None, None, False, True]
+    # The disagreement is a first-class per-task row across generations.
+    assert row["disagreements"] == [None, None, "model-passed/gate-refused", None]
+    assert comparison["total_steps"] == [4, 0, 2, 2]
+    assert comparison["total_tokens"] == [150, 140, 150, 120]
+    # Fields a generation's summary predates report None, never an
+    # inferred count.
+    assert comparison["grounding_by_path"] == [None, None, {"title": 1, "role": 1}, {"title": 2}]
+    assert comparison["criteria_by_path"] == [None, None, None, {"role": 1, "title": 1}]
+    assert comparison["actionability_refusals"] == [None, None, None, 0]
