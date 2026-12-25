@@ -18,7 +18,13 @@ from deskpilot.providers.base import ModelCapabilities
 from deskpilot.providers.metering import MeteredProvider
 from deskpilot.providers.ollama import OllamaConfig, OllamaProvider
 from evals.stage3_demo import NOTE_TEXT
-from evals.stage3_live_smoke import SMOKE_TASKS, compare_summaries, run_smoke, summarize
+from evals.stage3_live_smoke import (
+    SMOKE_TASKS,
+    compare_summaries,
+    compare_three_summaries,
+    run_smoke,
+    summarize,
+)
 
 CAPS = ModelCapabilities(
     model_id="qwen3-vl:8b-instruct",
@@ -106,6 +112,7 @@ def test_live_smoke_wiring_closes_a_note_task_through_the_gate(tmp_path: Path):
     run = summary["runs"][0]  # type: ignore[index]
     assert run["finish_gate_verdict"] is True
     assert run["grounding_by_layer"] == {"accessibility": 2}
+    assert run["grounding_by_path"] == {"title": 2}
     assert run["model_calls"] > 0
     assert run["tokens_in"] > 0
     assert (out / "smoke-note-save" / "ledger.json").exists()
@@ -178,3 +185,38 @@ def test_live_smoke_wiring_labels_an_impossible_task(tmp_path: Path):
     assert summary["grounding_failures"] >= 1
     run = summary["runs"][0]  # type: ignore[index]
     assert run["finish_gate_verdict"] is None
+    assert run["grounding_by_path"].get("refused-unresolved", 0) >= 1
+
+
+def test_compare_three_summaries_reports_all_three_generations():
+    first = _summary([_summary_row()])
+    second = _summary(
+        [_summary_row(failure_category="grounding_error", steps_taken=0, tokens_in=90)]
+    )
+    third = _summary(
+        [
+            _summary_row(
+                outcome="success",
+                failure_category=None,
+                steps_taken=2,
+                tokens_in=80,
+                tokens_out=40,
+                finish_gate_verdict=True,
+            )
+        ]
+    )
+    third["grounding_by_path"] = {"title": 2}
+    third["grounding_failures"] = 0
+    comparison = compare_three_summaries([first, second, third])
+    assert comparison["tasks_compared"] == 1
+    (row,) = comparison["runs"]
+    assert row["outcomes"] == ["failure", "failure", "success"]
+    assert row["primary_labels"] == ["planning_error", "grounding_error", None]
+    assert row["steps"] == [4, 0, 2]
+    assert row["tokens_total"] == [150, 140, 120]
+    assert row["finish_gate_verdicts"] == [None, None, True]
+    assert comparison["total_steps"] == [4, 0, 2]
+    assert comparison["total_tokens"] == [150, 140, 120]
+    # Generations whose summaries predate path recording report None,
+    # never an inferred count.
+    assert comparison["grounding_by_path"] == [None, None, {"title": 2}]

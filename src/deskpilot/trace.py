@@ -173,6 +173,7 @@ class StepRecord:
     plan_instruction: str = ""
     target_description: str | None = None
     grounding_layer: str | None = None
+    grounding_path: str | None = None
     action_kind: str | None = None
     action_description: str = ""
     diff_changed: bool = False
@@ -190,6 +191,7 @@ class StepRecord:
             "plan_instruction": self.plan_instruction,
             "target_description": self.target_description,
             "grounding_layer": self.grounding_layer,
+            "grounding_path": self.grounding_path,
             "action_kind": self.action_kind,
             "action_description": self.action_description,
             "diff_changed": self.diff_changed,
@@ -212,6 +214,11 @@ class StepRecord:
             plan_instruction=_field_str(data, "plan_instruction"),
             target_description=_field_opt_str(data, "target_description"),
             grounding_layer=_field_opt_str(data, "grounding_layer"),
+            # Traces sealed before resolution paths were recorded carry
+            # no such key; they load with the path unknown, not an error.
+            grounding_path=(
+                _field_opt_str(data, "grounding_path") if "grounding_path" in data else None
+            ),
             action_kind=_field_opt_str(data, "action_kind"),
             action_description=_field_str(data, "action_description"),
             diff_changed=_field_bool(data, "diff_changed"),

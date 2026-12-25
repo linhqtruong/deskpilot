@@ -76,6 +76,81 @@ def test_ax_grounder_refuses_an_unknown_target():
         AXGrounder(backend).resolve("the Print button", _state(backend))
 
 
+def test_ax_grounder_records_the_title_resolution_path():
+    backend = _backend()
+    target = AXGrounder(backend).resolve("the Save button", _state(backend))
+    assert target.resolution_path == "title"
+
+
+# -- AXGrounder role resolution -------------------------------------------------
+
+
+def _rich_backend() -> FakeAXBackend:
+    body = FakeAXNode(role="AXTextArea", title="Note body", value="")
+    save = FakeAXNode(
+        role="AXButton", title="Save", actions=("AXPress",), frame=(10.0, 40.0, 60.0, 24.0)
+    )
+    delete = FakeAXNode(role="AXButton", title="Delete", actions=("AXPress",))
+    status = FakeAXNode(role="AXStaticText", title="Status", value="Not saved")
+    window = FakeAXNode(role="AXWindow", title="Demo", children=[body, save, delete, status])
+    return FakeAXBackend(window, app_name="DemoNotes", window_title="Demo")
+
+
+def test_ax_grounder_resolves_a_role_only_target():
+    backend = _backend()
+    target = AXGrounder(backend).resolve("the TextArea", _state(backend))
+    assert target.layer is GroundingLayer.ACCESSIBILITY
+    assert target.ax_path == "w/0"
+    assert target.resolution_path == "role"
+
+
+def test_ax_grounder_resolves_role_names_in_any_orthography():
+    backend = _rich_backend()
+    state = _state(backend)
+    grounder = AXGrounder(backend)
+    assert grounder.resolve("the text area", state).ax_path == "w/0"
+    assert grounder.resolve("the StaticText element", state).ax_path == "w/3"
+    assert grounder.resolve("the static text", state).ax_path == "w/3"
+
+
+def test_ax_grounder_refuses_an_ambiguous_role_reference():
+    backend = _rich_backend()
+    with pytest.raises(GroundingError, match="ambiguous") as excinfo:
+        AXGrounder(backend).resolve("the button", _state(backend))
+    assert excinfo.value.resolution_path == "refused-ambiguous"
+
+
+def test_ax_grounder_disabled_elements_do_not_create_ambiguity():
+    backend = _backend()
+    target = AXGrounder(backend).resolve("the button", _state(backend))
+    assert target.ax_path == "w/1"
+    assert target.resolution_path == "role"
+
+
+def test_ax_grounder_ordinal_picks_by_snapshot_order():
+    backend = _rich_backend()
+    state = _state(backend)
+    grounder = AXGrounder(backend)
+    assert grounder.resolve("the first button", state).ax_path == "w/1"
+    second = grounder.resolve("the second button", state)
+    assert second.ax_path == "w/2"
+    assert second.resolution_path == "role"
+
+
+def test_ax_grounder_role_qualifier_without_a_match_refuses_unresolved():
+    backend = _backend()
+    with pytest.raises(GroundingError, match="no accessibility element matches") as excinfo:
+        AXGrounder(backend).resolve("the Email button", _state(backend))
+    assert excinfo.value.resolution_path == "refused-unresolved"
+
+
+def test_ax_grounder_absent_role_refuses_unresolved():
+    backend = _backend()
+    with pytest.raises(GroundingError, match="no AXSlider element") as excinfo:
+        AXGrounder(backend).resolve("the slider", _state(backend))
+    assert excinfo.value.resolution_path == "refused-unresolved"
+
+
 def test_ax_grounder_refuses_without_a_snapshot():
     backend = _backend()
     with pytest.raises(GroundingError, match="no accessibility snapshot"):

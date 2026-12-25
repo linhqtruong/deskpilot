@@ -23,6 +23,7 @@ reads the meter files; no number in it is computed by hand.
     python -m evals.stage3_live_smoke                 # run all tasks, then summarize
     python -m evals.stage3_live_smoke --tasks smoke-note-save
     python -m evals.stage3_live_smoke --summarize-only
+    python -m evals.stage3_live_smoke --three-way OLD MID NEW   # compare three runs
 
 Results land in ``evals/results/stage3-live-smoke/`` (git-ignored,
 per the repo's results convention); the generated ``SUMMARY.md`` and
@@ -249,6 +250,7 @@ def summarize(out_root: Path) -> dict[str, object]:
     outcomes: Counter[str] = Counter()
     failures: Counter[str] = Counter()
     grounding_totals: Counter[str] = Counter()
+    grounding_path_totals: Counter[str] = Counter()
     refused_by_gate: list[str] = []
     refused_by_model: list[str] = []
     total_grounding_failures = 0
@@ -267,9 +269,12 @@ def summarize(out_root: Path) -> dict[str, object]:
         gate_records = [s for s in trace.steps if s.plan_instruction == GATE_INSTRUCTION]
         action_records = [s for s in trace.steps if s.plan_instruction != GATE_INSTRUCTION]
         layers: Counter[str] = Counter()
+        paths: Counter[str] = Counter()
         for record in action_records:
             if record.grounding_layer is not None:
                 layers[record.grounding_layer] += 1
+            if record.grounding_path is not None:
+                paths[record.grounding_path] += 1
         grounding_failures = sum(
             1 for s in action_records if s.diff_summary.startswith("grounding failed:")
         )
@@ -292,6 +297,7 @@ def summarize(out_root: Path) -> dict[str, object]:
         if failure_value is not None:
             failures[failure_value] += 1
         grounding_totals.update(layers)
+        grounding_path_totals.update(paths)
         if model_passed_gate_refused:
             refused_by_gate.append(trace.header.task_id)
         if model_refused_gate_passed:
@@ -328,6 +334,7 @@ def summarize(out_root: Path) -> dict[str, object]:
                     else None
                 ),
                 "grounding_by_layer": dict(layers),
+                "grounding_by_path": dict(paths),
                 "grounding_failures": grounding_failures,
                 "step_verdicts_passed": sum(1 for v in step_verdicts if v is True),
                 "step_verdicts_failed": sum(1 for v in step_verdicts if v is False),
@@ -349,6 +356,7 @@ def summarize(out_root: Path) -> dict[str, object]:
         "total_tokens_out": total_tokens_out,
         "total_run_wall_clock_s": round(total_wall_clock_s, 3),
         "grounding_by_layer": dict(grounding_totals),
+        "grounding_by_path": dict(grounding_path_totals),
         "grounding_failures": total_grounding_failures,
         "disagreements": {
             "model_passed_gate_refused": refused_by_gate,
@@ -450,6 +458,201 @@ def write_comparison(before_root: Path, after_root: Path, out_dir: Path) -> dict
     (out_dir / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
     (out_dir / "COMPARISON.md").write_text(_render_comparison_markdown(comparison))
     return comparison
+
+
+THREE_WAY_LABELS = ("original smoke", "post-intervention", "post-grounder-fix")
+"""Generation labels for the three-way comparison, oldest first."""
+
+
+def compare_three_summaries(
+    summaries: Sequence[dict[str, object]],
+    labels: Sequence[str] = THREE_WAY_LABELS,
+) -> dict[str, object]:
+    """Compare three smoke summaries, task by task, from their artefacts.
+
+    The three generations of the same fixed task set: every figure is
+    read from the summaries themselves (each computed from its own
+    sealed traces), so the comparison cannot drift from the runs it
+    describes. Grounding resolution paths are reported per generation
+    where the generation's traces recorded them; the first two
+    generations predate path recording, so their path counts are
+    ``None`` — stated in the record, never back-filled by inference.
+    """
+    if len(summaries) != 3 or len(labels) != 3:
+        raise ValueError("a three-way comparison needs exactly three summaries and labels")
+    run_maps = [
+        {str(run["task_id"]): run for run in _summary_runs(summary)} for summary in summaries
+    ]
+    rows: list[dict[str, object]] = []
+    for smoke_task in SMOKE_TASKS:
+        task_id = smoke_task.task_id
+        if any(task_id not in run_map for run_map in run_maps):
+            continue
+        trio = [run_map[task_id] for run_map in run_maps]
+        rows.append(
+            {
+                "task_id": task_id,
+                "outcomes": [run["outcome"] for run in trio],
+                "primary_labels": [run["failure_category"] for run in trio],
+                "steps": [_run_int(run, "steps_taken") for run in trio],
+                "tokens_in": [run["tokens_in"] for run in trio],
+                "tokens_out": [run["tokens_out"] for run in trio],
+                "tokens_total": [
+                    _run_int(run, "tokens_in") + _run_int(run, "tokens_out") for run in trio
+                ],
+                "finish_gate_verdicts": [run["finish_gate_verdict"] for run in trio],
+                "model_passed_gate_refused": [run["model_passed_gate_refused"] for run in trio],
+                "model_refused_gate_passed": [run["model_refused_gate_passed"] for run in trio],
+            }
+        )
+    return {
+        "model": summaries[2]["model"],
+        "host": summaries[2]["host"],
+        "temperature": summaries[2]["temperature"],
+        "labels": list(labels),
+        "tasks_compared": len(rows),
+        "outcomes": [summary["outcomes"] for summary in summaries],
+        "failure_categories": [summary["failure_categories"] for summary in summaries],
+        "disagreements": [summary["disagreements"] for summary in summaries],
+        "grounding_by_path": [summary.get("grounding_by_path") for summary in summaries],
+        "grounding_failures": [summary.get("grounding_failures") for summary in summaries],
+        "total_steps": [
+            sum(_generation_int(row, "steps", index) for row in rows) for index in range(3)
+        ],
+        "total_tokens": [
+            sum(_generation_int(row, "tokens_total", index) for row in rows) for index in range(3)
+        ],
+        "runs": rows,
+    }
+
+
+def write_three_way_comparison(
+    first_root: Path,
+    second_root: Path,
+    third_root: Path,
+    out_dir: Path,
+    labels: Sequence[str] = THREE_WAY_LABELS,
+) -> dict[str, object]:
+    """Write comparison.json + COMPARISON.md for three smoke result roots."""
+    summaries = [
+        json.loads((root / "summary.json").read_text())
+        for root in (first_root, second_root, third_root)
+    ]
+    comparison = compare_three_summaries(summaries, labels)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
+    (out_dir / "COMPARISON.md").write_text(_render_three_way_markdown(comparison))
+    return comparison
+
+
+def _generation_int(row: dict[str, object], key: str, index: int) -> int:
+    """The ``index``-th generation's integer in a three-way row's list."""
+    values = row[key]
+    assert isinstance(values, list)
+    value = values[index]
+    assert isinstance(value, int)
+    return value
+
+
+def _row_list(row: dict[str, object], key: str) -> list[object]:
+    """A three-way row's per-generation values, as a list."""
+    values = row[key]
+    assert isinstance(values, list)
+    return values
+
+
+def _render_three_way_markdown(comparison: dict[str, object]) -> str:
+    """Render the three-way comparison as the committable record."""
+    labels = comparison["labels"]
+    assert isinstance(labels, list)
+    label_text = [str(label) for label in labels]
+    rows = comparison["runs"]
+    assert isinstance(rows, list)
+    outcomes_by_generation = comparison["outcomes"]
+    assert isinstance(outcomes_by_generation, list)
+    lines = [
+        "# Stage 3 live-model smoke — three-way comparison",
+        "",
+        "Three generations of the identical 8 tasks, same model "
+        f"(`{comparison['model']}` on {comparison['host']}), temperature "
+        f"{comparison['temperature']}, same fake desktop: "
+        f"(1) {label_text[0]}, (2) {label_text[1]}, (3) {label_text[2]}. "
+        "All figures are computed by "
+        "`evals.stage3_live_smoke.compare_three_summaries` from the three "
+        "runs' sealed-trace summaries.",
+        "",
+        "Outcomes — "
+        + "; ".join(
+            f"{label}: {outcomes}"
+            for label, outcomes in zip(label_text, outcomes_by_generation, strict=True)
+        )
+        + ".",
+        "",
+        "| Task | Outcome 1 → 2 → 3 | Primary label 1 → 2 → 3 | "
+        "Steps 1 → 2 → 3 | Tokens (in+out) 1 → 2 → 3 |",
+        "|---|---|---|---|---|",
+    ]
+    for row in rows:
+        assert isinstance(row, dict)
+        outcomes = " → ".join(str(value) for value in _row_list(row, "outcomes"))
+        primaries = " → ".join(
+            str(value) if value is not None else "—" for value in _row_list(row, "primary_labels")
+        )
+        steps = " → ".join(str(_generation_int(row, "steps", index)) for index in range(3))
+        tokens = " → ".join(str(_generation_int(row, "tokens_total", index)) for index in range(3))
+        lines.append(f"| {row['task_id']} | {outcomes} | {primaries} | {steps} | {tokens} |")
+    lines += ["", "## Grounding resolution paths", ""]
+    paths_by_generation = comparison["grounding_by_path"]
+    failures_by_generation = comparison["grounding_failures"]
+    assert isinstance(paths_by_generation, list) and isinstance(failures_by_generation, list)
+    for label, paths, failures in zip(
+        label_text, paths_by_generation, failures_by_generation, strict=True
+    ):
+        if paths is None:
+            lines.append(
+                f"- {label}: resolution paths not recorded (this generation's "
+                f"traces predate path recording); grounding-failure records: "
+                f"{failures}."
+            )
+        else:
+            lines.append(
+                f"- {label}: grounding outcomes by resolution path: {paths}; "
+                f"grounding-failure records: {failures}."
+            )
+    lines += ["", "## Model vs finish gate — disagreements", ""]
+    disagreements = comparison["disagreements"]
+    assert isinstance(disagreements, list)
+    for label, generation in zip(label_text, disagreements, strict=True):
+        assert isinstance(generation, dict)
+        lines.append(
+            f"- {label} — model passed every step, gate refused: "
+            f"{generation['model_passed_gate_refused'] or 'none'}; "
+            f"model refused a step, gate passed: "
+            f"{generation['model_refused_gate_passed'] or 'none'}."
+        )
+    lines.append("")
+    for index, label in enumerate(label_text):
+        verdicts = "; ".join(
+            f"{row['task_id']}: {_row_list(row, 'finish_gate_verdicts')[index]}"
+            for row in rows
+            if isinstance(row, dict)
+        )
+        lines.append(f"Finish-gate verdicts ({label}): {verdicts}.")
+    total_steps = comparison["total_steps"]
+    total_tokens = comparison["total_tokens"]
+    assert isinstance(total_steps, list) and isinstance(total_tokens, list)
+    lines += [
+        "",
+        "## Totals",
+        "",
+        "Steps: "
+        + " → ".join(str(value) for value in total_steps)
+        + "; tokens (in+out): "
+        + " → ".join(str(value) for value in total_tokens)
+        + ".",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def _render_comparison_markdown(comparison: dict[str, object]) -> str:
@@ -561,6 +764,7 @@ def _render_markdown(summary: dict[str, object]) -> str:
         "## Grounding",
         "",
         f"Targets resolved by layer: {summary['grounding_by_layer']}; "
+        f"grounding outcomes by resolution path: {summary['grounding_by_path']}; "
         f"grounding-failure records: {summary['grounding_failures']}. The "
         "vision layer resolved nothing: the simulated world's state views "
         "carry no screenshot (there is no screen to capture), so the "
@@ -609,12 +813,31 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="a previous smoke results root to compare this run against",
     )
     parser.add_argument(
+        "--three-way",
+        type=Path,
+        nargs=3,
+        default=None,
+        metavar=("FIRST", "SECOND", "THIRD"),
+        help="three smoke results roots to compare three ways (no run is made)",
+    )
+    parser.add_argument(
         "--comparison-out",
         type=Path,
         default=None,
         help="directory for comparison.json + COMPARISON.md (default: beside --out)",
     )
     args = parser.parse_args(argv)
+    if args.three_way is not None:
+        first_root, second_root, third_root = args.three_way
+        comparison_out = args.comparison_out or (
+            third_root.parent / "stage3-live-smoke-comparison-3way"
+        )
+        comparison = write_three_way_comparison(first_root, second_root, third_root, comparison_out)
+        print(
+            f"three-way comparison: {comparison['tasks_compared']} tasks, outcomes "
+            f"{comparison['outcomes']}"
+        )
+        return 0
     if not args.summarize_only:
         tasks: Sequence[SmokeTask] = SMOKE_TASKS
         if args.tasks:

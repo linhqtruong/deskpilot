@@ -276,7 +276,14 @@ class StateView:
 
 @dataclass(frozen=True, slots=True)
 class GroundedTarget:
-    """A planner's target description resolved to something actionable."""
+    """A planner's target description resolved to something actionable.
+
+    ``resolution_path`` records *how* the accessibility grounder
+    resolved the description — ``"title"`` for a title match,
+    ``"role"`` for a role resolution — so the trace can hold the
+    resolution mix accountable. Layers that do not resolve by
+    description matching (vision) leave it ``None``.
+    """
 
     description: str
     layer: GroundingLayer
@@ -284,6 +291,7 @@ class GroundedTarget:
     x: int | None = None
     y: int | None = None
     confidence: float | None = None
+    resolution_path: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

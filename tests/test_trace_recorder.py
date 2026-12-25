@@ -67,6 +67,17 @@ def test_sealed_trace_round_trips(tmp_path):
     assert trace.footer == FOOTER
 
 
+def test_step_record_round_trips_its_grounding_path():
+    step = StepRecord(step_index=0, grounding_path="role")
+    assert StepRecord.from_dict(step.to_dict()) == step
+
+
+def test_step_record_loads_a_payload_sealed_before_path_recording():
+    payload = StepRecord(step_index=0).to_dict()
+    del payload["grounding_path"]
+    assert StepRecord.from_dict(payload).grounding_path is None
+
+
 def test_unsealed_trace_loads_with_no_footer(tmp_path):
     path = tmp_path / "trace.jsonl"
     recorder = TraceRecorder(path)
