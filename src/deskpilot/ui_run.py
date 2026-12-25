@@ -32,6 +32,17 @@ controller owns the run:
 - Stop is the orchestrator's cooperative ``abort_check``: the run
   closes :attr:`Outcome.ABORTED`, and criteria no check reached are
   marked *not checked* — never implied (DESIGN §4.3).
+- Needs-attention (U3): when the bound approver is the UI approver
+  (:mod:`deskpilot.ui_approver`), its pending card is part of the
+  run state, and the controller keeps the approver's *criteria at
+  stake* context current — a thin executor wrapper names the
+  executing plan step and its criteria before each action, so a
+  card the gate raises mid-action carries the step that raised it.
+  The two terminal needs-attention surfaces are derived, not
+  invented: a ``needs_human`` close is the escalation surface (the
+  no-progress detector's record), and a grounding-error close is
+  the clarification surface (the target the grounder refused to
+  guess) — each quoting the run's own failure record.
 """
 
 from __future__ import annotations
@@ -53,14 +64,19 @@ from deskpilot.safety import RuleBasedSafetyGate, ScriptedApprover
 from deskpilot.trace import RunFooter, RunHeader, StepRecord, TraceRecorder, load_trace
 from deskpilot.trace_bridge import TraceFollower
 from deskpilot.types import (
+    Action,
     ActionKind,
+    ActionResult,
     Budget,
     CostAccounting,
+    FailureCategory,
+    Outcome,
     Plan,
     RunResult,
     StateView,
     Task,
 )
+from deskpilot.ui_approver import ApprovalCard, UIApprover
 from deskpilot.ui_state import (
     CriterionChip,
     RunDisplayState,
@@ -74,6 +90,7 @@ from evals.stage3_demo import NotesWorld, build_world
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from deskpilot.executor import ActionExecutor
     from deskpilot.providers.base import ModelProvider
     from deskpilot.safety import Approver
 
@@ -154,6 +171,26 @@ class CriterionCheck:
 
 
 @dataclass(frozen=True, slots=True)
+class AttentionCard:
+    """A needs-attention surface (DESIGN §4.3, §7).
+
+    Three causes, three cards: ``approval`` (the safety gate is
+    asking, live — ``card`` carries the approver's own record),
+    ``escalation`` (the run closed ``needs_human``: the no-progress
+    detector's record), and ``clarification`` (the run closed on a
+    grounding error: the target the grounder refused to guess).
+    Bodies quote the run's records, never paraphrase them into
+    different claims.
+    """
+
+    kind: str
+    headline: str
+    body: str
+    criteria: tuple[str, ...] = ()
+    card: ApprovalCard | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class LiveRunState:
     """Everything the Run section renders about one UI run."""
 
@@ -166,6 +203,7 @@ class LiveRunState:
     criteria_checks: tuple[CriterionCheck, ...]
     result: RunResult | None
     trace_path: Path | None
+    attention: AttentionCard | None = None
 
     @property
     def cost(self) -> CostAccounting:
@@ -195,6 +233,7 @@ class LiveRunController:
         trace_path: Path,
         planner_capture: _CapturingPlanner,
         stop_event: threading.Event,
+        approver: Approver | None = None,
     ) -> None:
         """Assemble a controller over an already-wired orchestrator."""
         self._task = task
@@ -202,6 +241,7 @@ class LiveRunController:
         self._trace_path = trace_path
         self._capture = planner_capture
         self._stop_event = stop_event
+        self._approver = approver
         self._follower = TraceFollower(trace_path)
         self._header: RunHeader | None = None
         self._steps: list[StepRecord] = []
@@ -289,7 +329,39 @@ class LiveRunController:
             criteria_checks=self._criteria_checks(plan),
             result=self._result,
             trace_path=self._trace_path if self._header is not None else None,
+            attention=self._attention(display),
         )
+
+    def _attention(self, display: RunDisplayState | None) -> AttentionCard | None:
+        """The needs-attention surface for the current state, if any."""
+        if isinstance(self._approver, UIApprover):
+            card = self._approver.pending
+            if card is not None:
+                return AttentionCard(
+                    kind="approval",
+                    headline="Approval requested — " + (card.risk_label or "gated action"),
+                    body=card.reason,
+                    criteria=card.criteria,
+                    card=card,
+                )
+        if self._result is None or display is None:
+            return None
+        if self._result.outcome is Outcome.NEEDS_HUMAN:
+            return AttentionCard(
+                kind="escalation",
+                headline="Needs your judgement — the run stopped making progress",
+                body=display.failure_note or "the run escalated to a human",
+            )
+        if (
+            self._result.outcome is Outcome.FAILURE
+            and display.failure_category is FailureCategory.GROUNDING_ERROR
+        ):
+            return AttentionCard(
+                kind="clarification",
+                headline="Needs information — a target could not be identified",
+                body=display.failure_note or "a target could not be identified",
+            )
+        return None
 
     def _plan_steps(self, plan: Plan | None) -> tuple[PlanStepDisplay, ...]:
         if plan is None:
@@ -396,6 +468,53 @@ class LiveRunController:
         return tuple(criterion for step in plan.steps for criterion in step.success_criteria)
 
 
+class _ApproverContextExecutor:
+    """Names the executing step to the UI approver, per action.
+
+    The gated executor raises approval requests from inside
+    ``execute``; the card's *criteria at stake* are the executing
+    plan step's criteria. This wrapper — which sits outside the
+    gated executor and changes nothing about gating — finds the
+    step whose instruction the action carries, sets the approver's
+    context from it, and clears the context when the action
+    returns. An action no plan step matches gets no context: the
+    card then shows no criteria rather than another step's.
+    """
+
+    def __init__(
+        self, inner: GatedExecutor, approver: UIApprover, capture: _CapturingPlanner
+    ) -> None:
+        """Wrap ``inner``; context comes from ``capture``'s latest plan."""
+        self._inner = inner
+        self._approver = approver
+        self._capture = capture
+
+    def executable_action_kinds(self) -> tuple[ActionKind, ...]:
+        """The wrapped executor's declared kinds."""
+        return self._inner.executable_action_kinds()
+
+    def execute(self, action: Action) -> ActionResult:
+        """Set the approver context, execute, clear the context."""
+        step = None
+        if self._capture.plans:
+            step = next(
+                (
+                    candidate
+                    for candidate in self._capture.plans[-1].steps
+                    if candidate.instruction == action.description
+                ),
+                None,
+            )
+        if step is not None:
+            self._approver.set_context(step.instruction, step.success_criteria)
+        else:
+            self._approver.clear_context()
+        try:
+            return self._inner.execute(action)
+        finally:
+            self._approver.clear_context()
+
+
 def build_practice_controller(
     *,
     task: Task,
@@ -416,7 +535,7 @@ def build_practice_controller(
     backend. ``step_verifier="state"`` wires the deterministic
     verifier in both seats (the scripted scenarios' shape).
     ``approver`` defaults to the smoke programme's scripted
-    approve-all; UI phase U3 binds the UI approver instead. No
+    approve-all; the window binds the UI approver (U3) instead. No
     component is substituted silently: what is passed is what runs.
     """
     world: NotesWorld = build_world(broken_save=broken_save)
@@ -430,7 +549,12 @@ def build_practice_controller(
     capture: _CapturingPlanner = planner
     gate = RuleBasedSafetyGate(approver or ScriptedApprover(True))
     desktop = DesktopExecutor(ax_backend=world)
-    executor = GatedExecutor(desktop, gate)
+    gated = GatedExecutor(desktop, gate)
+    executor: ActionExecutor = (
+        _ApproverContextExecutor(gated, approver, capture)
+        if isinstance(approver, UIApprover)
+        else gated
+    )
     service = PerceptionService((AXTreeProvider(world),))
     stop_event = threading.Event()
     verifier: ModelVerifier | StateVerifier = (
@@ -459,6 +583,7 @@ def build_practice_controller(
         trace_path=out_dir / "trace.jsonl",
         planner_capture=capture,
         stop_event=stop_event,
+        approver=approver,
     )
 
 
@@ -496,6 +621,7 @@ def _executable_kinds(world: NotesWorld) -> tuple[ActionKind, ...]:
 __all__ = [
     "PRACTICE_HOST_LABEL",
     "PRACTICE_MODE_LINE",
+    "AttentionCard",
     "CriterionCheck",
     "LiveRunController",
     "LiveRunState",

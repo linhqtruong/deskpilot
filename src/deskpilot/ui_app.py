@@ -16,8 +16,12 @@ verdict feed rendered from the trace bridge as the run happens,
 the cost footer, and Stop; runs execute on the practice desktop
 through :class:`~deskpilot.ui_run.LiveRunController`, with the
 provider the Settings state names (the fake provider in tests —
-never a silent substitution). The settings surface is U4; live
-desktop mode (U5) stays unbuilt.
+never a silent substitution). U3 — the needs-attention cards: the
+window binds the UI approver (``deskpilot.ui_approver``) to every
+run, and a pending card appears in the Run view with Approve once /
+Deny (Deny takes the initial focus; an unanswered card denies by
+default at the approver's window). The settings surface is U4;
+live desktop mode (U5) stays unbuilt.
 
 AppKit values are treated as Any at the boundary, like the other
 platform modules (see the mypy overrides in pyproject.toml).
@@ -38,6 +42,7 @@ from deskpilot.providers.base import ModelCapabilities
 from deskpilot.providers.ollama import OllamaConfig, OllamaProvider
 from deskpilot.trace_bridge import HistoryEntry
 from deskpilot.types import Task
+from deskpilot.ui_approver import UIApprover
 from deskpilot.ui_run import LiveRunController, LiveRunState, build_practice_controller
 from deskpilot.ui_shell import DEFAULT_MODEL, DEFAULT_PROVIDER_BASE, ShellState, build_shell
 
@@ -98,6 +103,18 @@ def _run_text(state: LiveRunState) -> str:
         lines.append("Verdict feed:")
         for entry in display.feed:
             lines.append(f"  {entry.source}: {entry.text}")
+    if state.attention is not None:
+        attention = state.attention
+        lines.append("")
+        lines.append(f"Needs attention — {attention.kind}: {attention.headline}")
+        lines.append(f"  {attention.body}")
+        if attention.card is not None:
+            card = attention.card
+            lines.append(f"  Action: {card.action_description}")
+            lines.append(f"  Target: {card.target_description or '(none)'}")
+            lines.append(f"  {card.consequence}")
+        for criterion in attention.criteria:
+            lines.append(f"  criterion at stake: {criterion}")
     if display is not None and state.phase == "terminal":
         lines.append("")
         lines.append(f"{display.headline} — {display.badge}")
@@ -170,6 +187,11 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
     provider_factory: Callable[[], ModelProvider] | None
     runs_root: Path | None
     timer: Any
+    approver: UIApprover | None
+    card_text: Any
+    approve_button: Any
+    deny_button: Any
+    card_sequence_shown: int
 
     def initWithShell_selected_(self, shell: ShellState, selected: Any) -> Any:
         """Create the delegate over a built shell state."""
@@ -182,6 +204,8 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         self.provider_factory = None
         self.runs_root = None
         self.timer = None
+        self.approver = None
+        self.card_sequence_shown = 0
         return self
 
     # -- section switching -------------------------------------------------
@@ -213,10 +237,12 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         root = self.runs_root or (self.shell.project_root / "evals" / "results" / "ui-runs")
         out_dir = root / task_id
         out_dir.mkdir(parents=True, exist_ok=True)
+        self.approver = UIApprover()
         self.controller = build_practice_controller(
             task=Task(task_id=task_id, instruction=instruction),
             out_dir=out_dir,
             provider=self._provider(),
+            approver=self.approver,
             provider_id="ollama" if self.provider_factory is None else "fake",
         )
         self.controller.start()
@@ -233,6 +259,51 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         running = not self.controller.done
         self.run_button.setEnabled_(not running and self.shell.run_section.run_enabled)
         self.stop_button.setEnabled_(running)
+        self._refresh_card(state)
+
+    def _refresh_card(self, state: LiveRunState) -> None:
+        """Render the needs-attention card area for ``state`` (U3).
+
+        Only an approval card is actionable (Approve once / Deny);
+        escalation and clarification cards are surfaces — they are
+        in the run text, with no decision to take. Deny takes the
+        focus when a card first appears: the safe default is the
+        focused default (DESIGN §11).
+        """
+        attention = state.attention
+        card = attention.card if attention is not None else None
+        if card is None:
+            self.card_text.setStringValue_("")
+            self.approve_button.setEnabled_(False)
+            self.deny_button.setEnabled_(False)
+            return
+        lines = [
+            f"Approval requested — {card.risk_label}",
+            f"{card.action_description} (target: {card.target_description or '(none)'})",
+            card.reason,
+            card.consequence,
+        ]
+        lines.extend(f"criterion at stake: {criterion}" for criterion in card.criteria)
+        self.card_text.setStringValue_("\n".join(lines))
+        self.approve_button.setEnabled_(True)
+        self.deny_button.setEnabled_(True)
+        if card.sequence != self.card_sequence_shown:
+            self.card_sequence_shown = card.sequence
+            window = self.run_view.window() if self.run_view is not None else None
+            if window is not None:
+                window.makeFirstResponder_(self.deny_button)
+
+    def approveClicked_(self, sender: Any) -> None:
+        """Approve the pending card's single call."""
+        if self.approver is not None:
+            self.approver.answer(True)
+            self.poll_run()
+
+    def denyClicked_(self, sender: Any) -> None:
+        """Deny the pending card's call."""
+        if self.approver is not None:
+            self.approver.answer(False)
+            self.poll_run()
 
     def pollTimer_(self, timer: Any) -> None:
         """The run-loop timer's tick: refresh the Run view."""
@@ -345,7 +416,38 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         view.addSubview_(stop_button)
         self.stop_button = stop_button
 
-        output_frame = AppKit.NSMakeRect(12, 34, width - 24, height - 198)
+        card = AppKit.NSTextField.alloc().initWithFrame_(
+            AppKit.NSMakeRect(12, height - 224, width - 244, 60)
+        )
+        card.setEditable_(False)
+        card.setBezeled_(False)
+        card.setDrawsBackground_(False)
+        card.setFont_(AppKit.NSFont.systemFontOfSize_(12.0))
+        card.setStringValue_("")
+        view.addSubview_(card)
+        self.card_text = card
+
+        approve_button = AppKit.NSButton.alloc().initWithFrame_(
+            AppKit.NSMakeRect(width - 224, height - 196, 104, 26)
+        )
+        approve_button.setTitle_("Approve once")
+        approve_button.setTarget_(self)
+        approve_button.setAction_("approveClicked:")
+        approve_button.setEnabled_(False)
+        view.addSubview_(approve_button)
+        self.approve_button = approve_button
+
+        deny_button = AppKit.NSButton.alloc().initWithFrame_(
+            AppKit.NSMakeRect(width - 112, height - 196, 100, 26)
+        )
+        deny_button.setTitle_("Deny")
+        deny_button.setTarget_(self)
+        deny_button.setAction_("denyClicked:")
+        deny_button.setEnabled_(False)
+        view.addSubview_(deny_button)
+        self.deny_button = deny_button
+
+        output_frame = AppKit.NSMakeRect(12, 34, width - 24, height - 266)
         output_scroll = _text_view("", frame=output_frame)
         self.run_output = output_scroll.documentView()
         view.addSubview_(output_scroll)

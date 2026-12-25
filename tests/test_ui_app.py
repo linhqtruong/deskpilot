@@ -125,3 +125,55 @@ def test_run_view_drives_a_practice_run_to_a_verified_terminal(tmp_path: Path) -
     assert controller.feed_differences() == ()
     assert bool(delegate.run_button.isEnabled())
     assert not bool(delegate.stop_button.isEnabled())
+
+
+_DELETE_PLAN = {
+    "steps": [
+        _NOTE_PLAN["steps"][0],
+        {
+            "instruction": "Delete the draft by pressing Save",
+            "target": "the Save button",
+            "action": "ax_action",
+            "text": "AXPress",
+            "success_criteria": ["saved value of Note body is hello from stage 3"],
+        },
+    ],
+    "rationale": "type the note, then carry out the delete-named save",
+}
+
+
+def test_run_view_approval_card_approve_once(tmp_path: Path) -> None:
+    import time
+
+    delegate = _delegate()
+    delegate.runs_root = tmp_path
+    delegate.provider_factory = lambda: FakeProvider(
+        _CAPS,
+        replies=[json.dumps(_DELETE_PLAN), json.dumps(_VERDICT), json.dumps(_VERDICT)],
+    )
+    content = AppKit.NSView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 900, 720))
+    delegate.build_into(content)
+    controller = delegate.start_run(
+        "type the note, then delete the draft", task_id="ui-test-delete"
+    )
+    deadline = time.monotonic() + 30
+    answered = False
+    while not controller.done:
+        assert time.monotonic() < deadline
+        if delegate.approver is not None and delegate.approver.pending is not None:
+            delegate.poll_run()
+            card_text = str(delegate.card_text.stringValue())
+            assert "Delete the draft by pressing Save" in card_text
+            assert "irreversible" in card_text
+            assert "criterion at stake: saved value of Note body" in card_text
+            assert bool(delegate.deny_button.isEnabled())
+            delegate.approveClicked_(None)
+            answered = True
+        time.sleep(0.01)
+    assert answered
+    delegate.poll_run()
+    output = str(delegate.run_output.string())
+    assert "Verified complete" in output
+    assert not bool(delegate.approve_button.isEnabled())
+    assert not bool(delegate.deny_button.isEnabled())
+    assert controller.feed_differences() == ()
