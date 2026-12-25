@@ -54,6 +54,16 @@ is the same floor enforced downstream at certification, and the
 plan's criteria relevance is recorded at validation time exactly
 as the gate records it.
 
+A caller may supply ``abort_check`` — the UI's Stop button is the
+first consumer — a zero-argument callable the loop consults before
+each step attempt and again before the finish gate. When it reports
+True the loop closes the run as :attr:`Outcome.ABORTED` with the
+stop recorded as the failure note; criteria the gate never reached
+stay unchecked, and the display layer marks them *not checked*
+(DESIGN §4.3, Aborted). The check is cooperative and polled, never
+an interruption: an action already executing finishes, and its
+record is written, before the stop takes effect.
+
 With a recorder supplied, the orchestrator is the trace's writer: one
 step record per loop step (plus one for the finish gate), carrying the
 plan instruction, the grounded target and its layer, the action, the
@@ -217,6 +227,7 @@ class Orchestrator:
         ledger: ConstraintLedger,
         recorder: TraceRecorder | None = None,
         budget: Budget | None = None,
+        abort_check: Callable[[], bool] | None = None,
         finish_verifier: Verifier | None = None,
         cost_meter: MeteredProvider | None = None,
         provider_id: str = "unknown",
@@ -239,6 +250,10 @@ class Orchestrator:
             recorder: Trace recorder; when omitted, runs are untraced
                 (the eval harness always supplies one).
             budget: Runaway protection; defaults to :class:`Budget`.
+            abort_check: Optional cooperative stop, consulted before
+                each step attempt and before the finish gate; when it
+                reports True the run closes :attr:`Outcome.ABORTED`.
+                The UI's Stop button is the consumer (DESIGN §4.3).
             finish_verifier: The verifier of the finish gate, when a
                 distinct one is wired (the deterministic wiring puts a
                 state verifier here even when steps are model-judged);
@@ -258,6 +273,7 @@ class Orchestrator:
         self._ledger = ledger
         self._recorder = recorder
         self._budget = budget if budget is not None else Budget()
+        self._abort_check = abort_check
         self._finish_verifier = finish_verifier
         self._cost_meter = cost_meter
         self._provider_id = provider_id
@@ -383,6 +399,18 @@ class Orchestrator:
             attempts = 0
             while attempts < _MAX_STEP_ATTEMPTS and not step_done:
                 attempts += 1
+                if self._abort_check is not None and self._abort_check():
+                    return (
+                        Outcome.ABORTED,
+                        FailureLabel(
+                            FailureCategory.UNKNOWN,
+                            step.index,
+                            "run stopped by the user before this step executed; "
+                            "criteria not yet checked stay unchecked",
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
                 if steps_taken >= budget.max_steps:
                     return (
                         Outcome.ABORTED,
@@ -704,6 +732,17 @@ class Orchestrator:
             )
 
         # -- the finish gate ------------------------------------------------
+        if self._abort_check is not None and self._abort_check():
+            return (
+                Outcome.ABORTED,
+                FailureLabel(
+                    FailureCategory.UNKNOWN,
+                    note="run stopped by the user before the finish gate; "
+                    "the plan's criteria were not certified",
+                ),
+                steps_taken,
+                run_cost,
+            )
         try:
             final_state = self._perception.capture()
         except Exception as exc:

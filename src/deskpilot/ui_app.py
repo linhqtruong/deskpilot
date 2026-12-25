@@ -1,19 +1,23 @@
 """The AppKit front-end: the bundled host's window (DESIGN §4.1).
 
 Thin by construction. Everything the window shows was derived by
-:mod:`deskpilot.ui_shell` from the host status log, a provider
-probe and the sealed traces, and every run rendering comes from
-:mod:`deskpilot.ui_state` — this module only builds views,
-forwards the user's selection, and runs the application loop. It
+:mod:`deskpilot.ui_shell` (sections, status lines, History),
+:mod:`deskpilot.ui_run` (the live run) or :mod:`deskpilot.ui_state`
+(every run rendering) — this module only builds views, forwards the
+user's actions to those layers, and runs the application loop. It
 derives nothing itself, so the window cannot disagree with the
-shell state it renders.
+state it renders.
 
-Phase scope (docs/ui/BUILD_PLAN.md, U1): the sidebar (Run /
+Phase scope (docs/ui/BUILD_PLAN.md): U1 — the sidebar (Run /
 History / Settings) with its two status lines, History complete
-(run list, trace detail, integrity states, export), the Run
-section's idle state with Run disabled-with-reason, and the
-Settings section's status lines. The live task view is U2; the
-settings surface is U4; live desktop mode (U5) stays unbuilt.
+(run list, trace detail, integrity states, export). U2 — the live
+Run view: task entry, plan display with criterion chips, the
+verdict feed rendered from the trace bridge as the run happens,
+the cost footer, and Stop; runs execute on the practice desktop
+through :class:`~deskpilot.ui_run.LiveRunController`, with the
+provider the Settings state names (the fake provider in tests —
+never a silent substitution). The settings surface is U4; live
+desktop mode (U5) stays unbuilt.
 
 AppKit values are treated as Any at the boundary, like the other
 platform modules (see the mypy overrides in pyproject.toml).
@@ -22,15 +26,25 @@ platform modules (see the mypy overrides in pyproject.toml).
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import AppKit
 import objc
 
 from deskpilot import app_host
+from deskpilot.providers.base import ModelCapabilities
+from deskpilot.providers.ollama import OllamaConfig, OllamaProvider
 from deskpilot.trace_bridge import HistoryEntry
-from deskpilot.ui_shell import ShellState, build_shell
+from deskpilot.types import Task
+from deskpilot.ui_run import LiveRunController, LiveRunState, build_practice_controller
+from deskpilot.ui_shell import DEFAULT_MODEL, DEFAULT_PROVIDER_BASE, ShellState, build_shell
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from deskpilot.providers.base import ModelProvider
 
 SELECT_TRACE_ENV = "DESKPILOT_UI_TRACE"
 """Dev hook: a trace path History opens selected (acceptance runs)."""
@@ -60,6 +74,44 @@ def _default_selection(shell: ShellState) -> HistoryEntry | None:
     return entries[0] if entries else None
 
 
+def _run_text(state: LiveRunState) -> str:
+    """The Run view's text for one live-run state (DESIGN §5).
+
+    Plan first (steps with their criterion chips, before and during
+    execution), then the verdict feed — the trace records as they
+    arrived — then, at the terminal, the criteria check table and
+    the outcome in the display state's own words.
+    """
+    lines = [state.mode_line]
+    display = state.display
+    if state.plan_steps:
+        lines.append("")
+        lines.append("Plan:")
+        for step in state.plan_steps:
+            lines.append(f"  {step.index + 1}. [{step.state}] {step.instruction}")
+            for chip in step.criteria:
+                lines.append(
+                    f"       criterion: {chip.text} [{chip.form_label} · {chip.evidence_label}]"
+                )
+    if display is not None and display.feed:
+        lines.append("")
+        lines.append("Verdict feed:")
+        for entry in display.feed:
+            lines.append(f"  {entry.source}: {entry.text}")
+    if display is not None and state.phase == "terminal":
+        lines.append("")
+        lines.append(f"{display.headline} — {display.badge}")
+        if display.gate is not None:
+            verdict = "passed" if display.gate.passed else "REFUSED"
+            lines.append(f"Finish gate {verdict}: {display.gate.reason}")
+        if state.criteria_checks:
+            lines.append("Criteria:")
+            for check in state.criteria_checks:
+                gate = f" · {check.gate_check}" if check.gate_check else ""
+                lines.append(f"  {check.text} — {check.step_check}{gate}")
+    return "\n".join(lines)
+
+
 def _text_view(text: str, *, frame: Any) -> Any:
     """A read-only, wrapping text view in a scroll view."""
     scroll = AppKit.NSScrollView.alloc().initWithFrame_(frame)
@@ -74,12 +126,31 @@ def _text_view(text: str, *, frame: Any) -> Any:
     return scroll
 
 
+def _default_provider() -> ModelProvider:
+    """The window's provider: Ollama, as the shell state names it."""
+    return OllamaProvider(
+        OllamaConfig(
+            model=DEFAULT_MODEL,
+            base_url=DEFAULT_PROVIDER_BASE,
+            capabilities=ModelCapabilities(
+                model_id=DEFAULT_MODEL,
+                vision=True,
+                grounding=True,
+                tool_calling=True,
+                context_window=262144,
+            ),
+            temperature=0.0,
+        )
+    )
+
+
 class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any at the boundary
-    """Builds the window's views and forwards user selection.
+    """Builds the window's views and forwards user actions.
 
     One object serves as the buttons' target, the History table's
-    data source and delegate, and the Export button's target —
-    the whole of the front-end's behaviour, over the shell state.
+    data source and delegate, the Run view's driver and the Export
+    button's target — the whole of the front-end's behaviour, over
+    the shell state and the live-run controller.
     """
 
     shell: ShellState
@@ -90,6 +161,15 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
     settings_view: Any
     table: Any
     detail: Any
+    task_entry: Any
+    run_button: Any
+    stop_button: Any
+    run_output: Any
+    cost_label: Any
+    controller: LiveRunController | None
+    provider_factory: Callable[[], ModelProvider] | None
+    runs_root: Path | None
+    timer: Any
 
     def initWithShell_selected_(self, shell: ShellState, selected: Any) -> Any:
         """Create the delegate over a built shell state."""
@@ -98,6 +178,10 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
             return None
         self.shell = shell
         self.selected = selected
+        self.controller = None
+        self.provider_factory = None
+        self.runs_root = None
+        self.timer = None
         return self
 
     # -- section switching -------------------------------------------------
@@ -114,6 +198,57 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         chosen = views[int(sender.tag())]
         chosen.setFrame_(self.content.bounds())
         self.content.addSubview_(chosen)
+
+    # -- the live run (U2) ---------------------------------------------------
+
+    def _provider(self) -> ModelProvider:
+        """The provider a window run uses: injected, else Settings'."""
+        if self.provider_factory is not None:
+            return self.provider_factory()
+        return _default_provider()
+
+    def start_run(self, instruction: str, *, task_id: str | None = None) -> LiveRunController:
+        """Start a practice-desktop run of ``instruction``; return its controller."""
+        task_id = task_id or f"ui-run-{time.strftime('%H%M%S')}"
+        root = self.runs_root or (self.shell.project_root / "evals" / "results" / "ui-runs")
+        out_dir = root / task_id
+        out_dir.mkdir(parents=True, exist_ok=True)
+        self.controller = build_practice_controller(
+            task=Task(task_id=task_id, instruction=instruction),
+            out_dir=out_dir,
+            provider=self._provider(),
+            provider_id="ollama" if self.provider_factory is None else "fake",
+        )
+        self.controller.start()
+        self.poll_run()
+        return self.controller
+
+    def poll_run(self) -> None:
+        """Refresh the Run view from the controller's latest state."""
+        if self.controller is None:
+            return
+        state = self.controller.poll()
+        self.run_output.setString_(_run_text(state))
+        self.cost_label.setStringValue_(state.cost_line)
+        running = not self.controller.done
+        self.run_button.setEnabled_(not running and self.shell.run_section.run_enabled)
+        self.stop_button.setEnabled_(running)
+
+    def pollTimer_(self, timer: Any) -> None:
+        """The run-loop timer's tick: refresh the Run view."""
+        self.poll_run()
+
+    def runClicked_(self, sender: Any) -> None:
+        """Run the task in the entry field."""
+        instruction = str(self.task_entry.string()).strip()
+        if instruction:
+            self.start_run(instruction)
+
+    def stopClicked_(self, sender: Any) -> None:
+        """Stop the running task (the controller's abort check)."""
+        if self.controller is not None:
+            self.controller.stop()
+            self.poll_run()
 
     # -- history table ------------------------------------------------------
 
@@ -142,7 +277,7 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         detail = self.shell.select(self.selected)
         self.detail.setString_(f"Exported audit bundle: {bundle}\n\n{detail.detail_text}")
 
-    # -- construction --------------------------------------------------------
+    # -- construction ---------------------------------------------------------
 
     def _show_detail(self) -> None:
         """Render the selected entry into the detail view."""
@@ -161,22 +296,75 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         content.addSubview_(self.run_view)
 
     def _build_run(self, bounds: Any) -> Any:
-        """The Run section: idle state, Run disabled-with-reason."""
+        """The Run section: entry, plan/feed view, cost, Run/Stop (U2)."""
         state = self.shell.run_section
-        lines = [
-            state.mode_line,
-            state.provider_label,
-            self.shell.sidebar.provider.detail,
-            "",
-            f"Run is disabled. {state.run_disabled_reason}",
-            "",
-            "Recent runs:",
-        ]
-        lines.extend(f"  {_entry_row(entry)}" for entry in state.recent)
-        if not state.recent:
-            lines.append("  (none recorded yet)")
         view = AppKit.NSView.alloc().initWithFrame_(bounds)
-        view.addSubview_(_text_view("\n".join(lines), frame=bounds))
+        width = bounds.size.width
+        height = bounds.size.height
+
+        header = AppKit.NSTextField.alloc().initWithFrame_(
+            AppKit.NSMakeRect(12, height - 64, width - 24, 52)
+        )
+        header.setEditable_(False)
+        header.setBezeled_(False)
+        header.setDrawsBackground_(False)
+        header.setFont_(AppKit.NSFont.systemFontOfSize_(12.0))
+        header_lines = [state.mode_line, state.provider_label, state.posture_line]
+        if state.run_disabled_reason is not None:
+            header_lines.append(f"Run is disabled. {state.run_disabled_reason}")
+        header.setStringValue_("\n".join(header_lines))
+        view.addSubview_(header)
+
+        entry_scroll = AppKit.NSScrollView.alloc().initWithFrame_(
+            AppKit.NSMakeRect(12, height - 124, width - 24, 52)
+        )
+        entry_scroll.setHasVerticalScroller_(True)
+        entry = AppKit.NSTextView.alloc().initWithFrame_(entry_scroll.contentView().frame())
+        entry.setFont_(AppKit.NSFont.systemFontOfSize_(13.0))
+        entry_scroll.setDocumentView_(entry)
+        view.addSubview_(entry_scroll)
+        self.task_entry = entry
+
+        run_button = AppKit.NSButton.alloc().initWithFrame_(
+            AppKit.NSMakeRect(12, height - 156, 120, 26)
+        )
+        run_button.setTitle_("Run")
+        run_button.setTarget_(self)
+        run_button.setAction_("runClicked:")
+        run_button.setEnabled_(state.run_enabled)
+        view.addSubview_(run_button)
+        self.run_button = run_button
+
+        stop_button = AppKit.NSButton.alloc().initWithFrame_(
+            AppKit.NSMakeRect(140, height - 156, 120, 26)
+        )
+        stop_button.setTitle_("Stop")
+        stop_button.setTarget_(self)
+        stop_button.setAction_("stopClicked:")
+        stop_button.setEnabled_(False)
+        view.addSubview_(stop_button)
+        self.stop_button = stop_button
+
+        output_frame = AppKit.NSMakeRect(12, 34, width - 24, height - 198)
+        output_scroll = _text_view("", frame=output_frame)
+        self.run_output = output_scroll.documentView()
+        view.addSubview_(output_scroll)
+
+        cost = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(12, 6, width - 24, 22))
+        cost.setEditable_(False)
+        cost.setBezeled_(False)
+        cost.setDrawsBackground_(False)
+        cost.setFont_(AppKit.NSFont.systemFontOfSize_(11.0))
+        cost.setStringValue_("")
+        view.addSubview_(cost)
+        self.cost_label = cost
+
+        recent = ["", "Recent runs:"]
+        recent.extend(f"  {_entry_row(entry)}" for entry in state.recent)
+        if not state.recent:
+            recent.append("  (none recorded yet)")
+        if self.controller is None:
+            self.run_output.setString_("\n".join(recent))
         return view
 
     def _build_history(self, bounds: Any) -> Any:
@@ -298,6 +486,11 @@ def run_ui(*, trusted: bool, root: Path) -> int:
     main_area.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
     content.addSubview_(main_area)
     delegate.build_into(main_area)
+    delegate.timer = (
+        AppKit.NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+            0.25, delegate, "pollTimer:", None, True
+        )
+    )
 
     window.makeKeyAndOrderFront_(None)
     app.activateIgnoringOtherApps_(True)

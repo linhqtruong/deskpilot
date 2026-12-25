@@ -8,10 +8,13 @@ the detail view. These tests exist because the live launch caught
 two pyobjc init errors the shell tests could not see.
 """
 
+import json
 from pathlib import Path
 
 import AppKit
 
+from deskpilot.providers.base import ModelCapabilities
+from deskpilot.providers.fake import FakeProvider
 from deskpilot.trace_bridge import HistoryEntry
 from deskpilot.ui_app import _entry_row, _WindowDelegate
 from deskpilot.ui_shell import ProviderStatus, build_shell
@@ -66,3 +69,59 @@ def test_entry_row_for_an_integrity_failure() -> None:
         duration_s=None,
     )
     assert "Integrity check failed" in _entry_row(entry)
+
+
+_CAPS = ModelCapabilities(
+    model_id="fake-1",
+    vision=True,
+    grounding=True,
+    tool_calling=True,
+    context_window=8192,
+)
+_NOTE_PLAN = {
+    "steps": [
+        {
+            "instruction": "Type the text 'hello from stage 3' into the note body",
+            "target": "the Note body text area",
+            "action": "type_text",
+            "text": "hello from stage 3",
+            "success_criteria": ["value of Note body is hello from stage 3"],
+        },
+        {
+            "instruction": "Save the note by activating the Save button",
+            "target": "the Save button",
+            "action": "ax_action",
+            "text": "AXPress",
+            "success_criteria": ["saved value of Note body is hello from stage 3"],
+        },
+    ],
+    "rationale": "write the note, then save it",
+}
+_VERDICT = {"passed": True, "evidence": ["fake"], "reason": "fake verifier: criteria hold"}
+
+
+def test_run_view_drives_a_practice_run_to_a_verified_terminal(tmp_path: Path) -> None:
+    delegate = _delegate()
+    delegate.runs_root = tmp_path
+    delegate.provider_factory = lambda: FakeProvider(
+        _CAPS,
+        replies=[json.dumps(_NOTE_PLAN), json.dumps(_VERDICT), json.dumps(_VERDICT)],
+    )
+    content = AppKit.NSView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 900, 720))
+    delegate.build_into(content)
+    controller = delegate.start_run(
+        'write the note text "hello from stage 3" and save the note',
+        task_id="ui-test-note-save",
+    )
+    controller.join(timeout=60)
+    delegate.poll_run()
+    output = str(delegate.run_output.string())
+    assert "Plan:" in output
+    assert "saved value of Note body is hello from stage 3" in output
+    assert "saved state" in output
+    assert "Verdict feed:" in output
+    assert "Verified complete" in output
+    assert "Model calls:" in str(delegate.cost_label.stringValue())
+    assert controller.feed_differences() == ()
+    assert bool(delegate.run_button.isEnabled())
+    assert not bool(delegate.stop_button.isEnabled())

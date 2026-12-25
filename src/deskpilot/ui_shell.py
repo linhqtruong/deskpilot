@@ -9,11 +9,13 @@ what lets the shell be tested without a display — and what keeps
 the window honest: it can only show what this state derived from
 the host status log, a provider probe, and the sealed traces.
 
-Phase scope (docs/ui/BUILD_PLAN.md, U1): History is complete;
-the Run section shows the idle state with Run disabled-with-reason
-until U2 builds the live task view; Settings carries the live
-status lines until U4 builds the settings surface. No state here
-claims a capability those phases have not built.
+Phase scope (docs/ui/BUILD_PLAN.md): History is complete (U1);
+the Run section's idle state enables Run exactly when the provider
+probe answers — an unreachable provider disables it with the reason
+inline (DESIGN §12), and the live task view itself is
+:mod:`deskpilot.ui_run` (U2). Settings carries the live status
+lines until U4 builds the settings surface. No state here claims
+a capability those phases have not built.
 """
 
 from __future__ import annotations
@@ -35,15 +37,11 @@ if TYPE_CHECKING:
 DEFAULT_PROVIDER_BASE = "http://192.168.68.65:11434"
 """The live arm's Ollama endpoint (the Mac M2), as runs record it."""
 
+DEFAULT_POSTURE_LINE = "Approvals: irreversible + external · Budget: 50 steps"
+"""The Run screen's posture line for the practice wiring (§8)."""
+
 DEFAULT_MODEL = "qwen3-vl:8b-instruct"
 """The model every recorded run in the results tree used."""
-
-RUN_DISABLED_REASON = (
-    "Runs from the window arrive with the live task view (UI phase U2). "
-    "Until then, runs execute from the eval harness — History shows "
-    "their sealed traces."
-)
-"""Why Run is disabled in U1, stated where the button sits (§12)."""
 
 HISTORY_EMPTY_TEXT = (
     "Runs you complete or refuse will appear here, with the evidence for every verdict."
@@ -106,13 +104,20 @@ class SidebarStatus:
 
 @dataclass(frozen=True, slots=True)
 class RunSectionState:
-    """The Run section's idle state (DESIGN §4.3, U1 scope)."""
+    """The Run section's idle state (DESIGN §4.3).
+
+    Run is enabled exactly when the provider probe answered: a run
+    needs a model, and an unreachable provider is a shown state
+    with its reason inline (DESIGN §12) — never a silent
+    substitution of another provider.
+    """
 
     mode_line: str
     provider_label: str
     run_enabled: bool
     run_disabled_reason: str | None
     recent: tuple[HistoryEntry, ...]
+    posture_line: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,11 +149,13 @@ class ShellState:
         project_root: Path,
         sidebar: SidebarStatus,
         history: HistoryIndex,
+        posture_line: str = "",
     ) -> None:
         """Assemble the shell from its derived parts."""
         self._project_root = project_root
         self._sidebar = sidebar
         self._history = history
+        self._posture_line = posture_line
 
     @property
     def project_root(self) -> Path:
@@ -174,14 +181,16 @@ class ShellState:
     def run_section(self) -> RunSectionState:
         """The Run section's idle state."""
         granted = self._sidebar.access_label == "Access: Granted"
+        provider = self._sidebar.provider
         return RunSectionState(
             mode_line=(
                 "Live desktop" if granted else "Practice desktop — Accessibility not granted"
             ),
-            provider_label=self._sidebar.provider.label,
-            run_enabled=False,
-            run_disabled_reason=RUN_DISABLED_REASON,
+            provider_label=provider.label,
+            run_enabled=provider.reachable,
+            run_disabled_reason=None if provider.reachable else provider.detail,
             recent=self._history.entries[:3],
+            posture_line=self._posture_line,
         )
 
     @property
@@ -267,6 +276,7 @@ def build_shell(
     access_trusted: bool | None = None,
     probe: Callable[[], ProviderStatus] | None = None,
     history_roots: Sequence[Path] | None = None,
+    posture_line: str = DEFAULT_POSTURE_LINE,
 ) -> ShellState:
     """Derive the shell state for ``project_root``.
 
@@ -295,14 +305,15 @@ def build_shell(
         project_root=project_root,
         sidebar=sidebar,
         history=HistoryIndex.scan(roots),
+        posture_line=posture_line,
     )
 
 
 __all__ = [
     "DEFAULT_MODEL",
+    "DEFAULT_POSTURE_LINE",
     "DEFAULT_PROVIDER_BASE",
     "HISTORY_EMPTY_TEXT",
-    "RUN_DISABLED_REASON",
     "ProviderStatus",
     "RunSectionState",
     "RunDetailState",

@@ -12,8 +12,8 @@ import pytest
 
 from deskpilot import app_host
 from deskpilot.ui_shell import (
+    DEFAULT_POSTURE_LINE,
     HISTORY_EMPTY_TEXT,
-    RUN_DISABLED_REASON,
     ProviderStatus,
     ShellState,
     build_shell,
@@ -62,14 +62,27 @@ def test_sidebar_status_lines(tmp_path: Path) -> None:
     assert shell.sections == ("Run", "History", "Settings")
 
 
-def test_run_section_idle_state_with_disabled_reason(tmp_path: Path) -> None:
+def test_run_section_idle_state_enabled_when_provider_answers(
+    tmp_path: Path,
+) -> None:
     shell = _shell(tmp_path)
     run = shell.run_section
     assert run.mode_line == "Practice desktop — Accessibility not granted"
-    assert run.run_enabled is False
-    assert run.run_disabled_reason == RUN_DISABLED_REASON
+    assert run.run_enabled is True
+    assert run.run_disabled_reason is None
+    assert run.posture_line == DEFAULT_POSTURE_LINE
     assert len(run.recent) == 3
     assert shell.history_empty_text is None
+
+
+def test_run_section_disabled_with_reason_when_provider_unreachable(
+    tmp_path: Path,
+) -> None:
+    shell = _shell(tmp_path, probe=_unreachable)
+    run = shell.run_section
+    assert run.run_enabled is False
+    assert run.run_disabled_reason is not None
+    assert "did not answer" in run.run_disabled_reason
 
 
 def test_run_section_mode_line_when_granted(tmp_path: Path) -> None:
