@@ -369,3 +369,41 @@ def test_untraced_run_still_runs(tmp_path):
     result = orchestrator.run(_task())
     assert result.outcome is Outcome.SUCCESS
     assert result.trace_path is None
+
+
+# -- Actionability at ground time (Stage 3 resolution unification) -----------------
+
+
+def test_loop_refuses_an_action_the_resolved_element_does_not_offer(tmp_path):
+    # Generation 3 pressed AXPress on the read-only status text four
+    # times. The refusal now happens at ground time: recorded, naming
+    # the mismatch, with zero executions spent on the impossible
+    # action — and the replanned identical step refuses the same way.
+    world = build_world(broken_save=False)
+    plan = Plan(
+        steps=(
+            PlanStep(
+                index=0,
+                instruction="check the save state by pressing the status text",
+                success_criteria=("value of Status is Saved",),
+                target="the StaticText element",
+                action=ActionKind.AX_ACTION,
+                text="AXPress",
+            ),
+        ),
+        rationale="press the status element",
+    )
+    orchestrator, _approver = _loop(world, tmp_path, planner=ScriptedPlanner(plan))
+    result = orchestrator.run(_task())
+    assert result.outcome is Outcome.FAILURE
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.GROUNDING_ERROR
+    assert "AXPress" in result.failure.note
+    assert "not offered" in result.failure.note
+    assert result.steps_taken == 0
+    assert world.performed == []
+    trace = load_trace(Path(result.trace_path))
+    refusals = [s for s in trace.steps if s.diff_summary.startswith("actionability refused:")]
+    assert refusals
+    assert all(s.verdict_passed is False for s in refusals)
+    assert all("AXPress" in s.verdict_reason for s in refusals)

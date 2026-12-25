@@ -13,7 +13,9 @@ The loop, as implemented in Stage 3:
 2. Per plan step, per attempt (two attempts, then one whole-plan
    replan, then the step fails the run):
    perceive → check ledger violations → ground the step's target →
-   execute through the injected executor stack (in real wiring the
+   refuse — recorded, before any execution — a planned action the
+   resolved element does not offer → execute through the injected
+   executor stack (in real wiring the
    Stage 2 ``GatedExecutor`` over ``DesktopExecutor``, so every action
    is risk-gated and stale-state-guarded) → perceive again → check
    violations → feed the no-progress detector → verify the step's
@@ -57,6 +59,7 @@ from deskpilot.types import (
     CostAccounting,
     FailureCategory,
     FailureLabel,
+    GroundedTarget,
     Outcome,
     Plan,
     RunResult,
@@ -113,6 +116,24 @@ def _cost_delta(
         cost_usd=after.cost_usd - before.cost_usd,
         wall_clock_s=wall_clock_s,
     )
+
+
+def _ax_action_name(kind: ActionKind, target: GroundedTarget, text: str | None) -> str | None:
+    """The AX action name an action of ``kind`` would dispatch on ``target``.
+
+    ``ax_action`` dispatches its payload text, defaulting to
+    ``"AXPress"`` (the executor's own default). A coordinate-less
+    ``click`` on an AX target dispatches ``"AXPress"`` through the
+    executor's fallback. Every other kind dispatches no AX action
+    name against the element — raw input, value setting and waiting
+    are not offered-action dispatches in the AX model — and returns
+    ``None``.
+    """
+    if kind is ActionKind.AX_ACTION:
+        return text or "AXPress"
+    if kind is ActionKind.CLICK and target.ax_path is not None and target.x is None:
+        return "AXPress"
+    return None
 
 
 class Orchestrator:
@@ -380,6 +401,51 @@ class Orchestrator:
                 kind = step.action or (
                     ActionKind.TYPE_TEXT if step.text is not None else ActionKind.AX_ACTION
                 )
+                action_name = _ax_action_name(kind, target, step.text)
+                if (
+                    action_name is not None
+                    and target.element_actions is not None
+                    and action_name not in target.element_actions
+                ):
+                    # Actionability, checked at ground time: the
+                    # element resolved, but it does not offer the
+                    # action the plan would dispatch on it. Refuse
+                    # here — recorded, naming the mismatch — rather
+                    # than spending executions on an impossible
+                    # action (generation 3 pressed AXPress on a
+                    # read-only status text four times). The step
+                    # fails without a retry: the mismatch is a fact
+                    # about this plan and this element, not a
+                    # transient miss; the whole-plan replan remains
+                    # the planner's remedy. The executor keeps its
+                    # own refusal as the second net.
+                    offered = ", ".join(target.element_actions) or "no actions"
+                    message = (
+                        f"planned action {action_name!r} is not offered by the resolved "
+                        f"element at {target.ax_path} (it offers: {offered}); "
+                        "refusing before execution"
+                    )
+                    record(
+                        StepRecord(
+                            step_index=next(indices),
+                            state_summary=state.summary,
+                            ax_revision=state.ax_revision,
+                            plan_instruction=step.instruction,
+                            target_description=target.description,
+                            grounding_layer=target.layer.value,
+                            grounding_path=target.resolution_path,
+                            action_kind=kind.value,
+                            action_description=step.instruction,
+                            diff_summary=f"actionability refused: {message}",
+                            verdict_passed=False,
+                            verdict_reason=message,
+                        )
+                    )
+                    if step_first_failure is None:
+                        step_first_failure = FailureLabel(
+                            FailureCategory.GROUNDING_ERROR, step.index, message
+                        )
+                    break
                 action = Action(
                     kind=kind,
                     target=target,
