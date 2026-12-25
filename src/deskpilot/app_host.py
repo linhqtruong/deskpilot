@@ -11,21 +11,33 @@ remote attempts, December 2026, including one on a fresh boot). A
 bundled app with its own identity is the vehicle that can hold the
 grant, and the product needs the bundle anyway for its UI stage.
 
-The bundle's launcher (``tools/launcher.c``) spawns this module with
-the project's virtualenv interpreter. This module is deliberately
-small: it asks the system — with the prompt option set, so the request
-is registered — whether the process is trusted, appends one JSON line
-to ``app/host_status.jsonl`` recording the answer, and exits ``0``
-when trusted. When not trusted it stays alive for
-:data:`_UNTRUSTED_DWELL_SECONDS` before exiting ``3``, so a permission
-dialog, if the system presents one, has time to be seen and answered
-by the owner at the console. It performs no automation itself; the
-Stage 2 live proof stays a separate, separately gated step.
+Two processes make the request on every launch, so their identities
+can be compared. The bundle's native launcher
+(``tools/launcher.c``) asks first, as the bundle's own executable,
+and logs a line with ``stage`` ``"launcher"``; this module — spawned
+by the launcher, with the bundle as its responsible process — asks
+again and logs ``stage`` ``"host"``. Each line records the answer,
+the pid, the bundle identity, and how long the call took (a call
+that blocks is evidence a dialog was presented).
+
+Status lines go to ``~/Library/Logs/DeskPilot/host_status.jsonl`` —
+deliberately outside the project checkout. The checkout lives in a
+SynologyDrive folder, and that folder's file-access TCC prompt gated
+the old in-project log write: a Stage 2.5 launch looked blocked on
+the Accessibility request when it was actually blocked on the log.
+``DESKPILOT_LOG_DIR`` overrides the directory (tests, development).
+
+The host exits ``0`` when trusted. When not trusted it stays alive
+for :data:`_UNTRUSTED_DWELL_SECONDS` before exiting ``3``, so a
+permission dialog, if the system presents one, has time to be seen
+and answered by the owner at the console. It performs no automation
+itself; the Stage 2 live proof stays a separate, separately gated
+step.
 
 The launcher passes the bundle identity and the project root in the
-environment (``DESKPILOT_BUNDLE_ID``, ``DESKPILOT_PROJECT_ROOT``); both
-fall back to values derived from this file, so the module also runs
-standalone during development.
+environment (``DESKPILOT_BUNDLE_ID``, ``DESKPILOT_PROJECT_ROOT``);
+both fall back to values derived from this file, so the module also
+runs standalone during development.
 """
 
 from __future__ import annotations
@@ -39,6 +51,9 @@ from pathlib import Path
 
 BUNDLE_ID = "com.linhtruong.deskpilot"
 """The bundle identifier of DeskPilot.app, pinned in its Info.plist."""
+
+LOG_DIR_ENV = "DESKPILOT_LOG_DIR"
+"""Environment variable overriding the status log directory."""
 
 _UNTRUSTED_DWELL_SECONDS = 20.0
 """How long an untrusted host stays alive so a dialog can be seen."""
@@ -57,10 +72,23 @@ def project_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def status_path(root: Path | None = None) -> Path:
-    """Where host launches append their status lines."""
-    base = root if root is not None else project_root()
-    return base / "app" / "host_status.jsonl"
+def log_dir() -> Path:
+    """The directory the status log lives in.
+
+    ``~/Library/Logs/DeskPilot`` by default — outside the project
+    checkout, so the SynologyDrive file-access prompt can no longer
+    gate the write (see the module docstring).
+    """
+    override = os.environ.get(LOG_DIR_ENV)
+    if override:
+        return Path(override)
+    return Path.home() / "Library" / "Logs" / "DeskPilot"
+
+
+def status_path(base: Path | None = None) -> Path:
+    """Where launches append their status lines."""
+    directory = base if base is not None else log_dir()
+    return directory / "host_status.jsonl"
 
 
 def request_trust() -> bool:
@@ -79,16 +107,25 @@ def request_trust() -> bool:
     return bool(ApplicationServices.AXIsProcessTrustedWithOptions(options))
 
 
-def record_status(trusted: bool, *, root: Path | None = None) -> Path:
-    """Append this launch's status line; return the file written."""
-    path = status_path(root)
+def record_status(
+    trusted: bool,
+    *,
+    stage: str = "host",
+    elapsed_ms: float | None = None,
+    base: Path | None = None,
+) -> Path:
+    """Append one launch's status line; return the file written."""
+    path = status_path(base)
     path.parent.mkdir(parents=True, exist_ok=True)
-    record = {
+    record: dict[str, object] = {
         "timestamp": datetime.now(UTC).isoformat(),
         "trusted": trusted,
         "pid": os.getpid(),
         "bundle_id": bundle_id(),
+        "stage": stage,
     }
+    if elapsed_ms is not None:
+        record["elapsed_ms"] = round(elapsed_ms, 1)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record) + "\n")
     return path
@@ -96,8 +133,10 @@ def record_status(trusted: bool, *, root: Path | None = None) -> Path:
 
 def main() -> int:
     """Request trust, record the answer, and exit by the contract."""
+    started = time.monotonic()
     trusted = request_trust()
-    path = record_status(trusted)
+    elapsed_ms = (time.monotonic() - started) * 1000.0
+    path = record_status(trusted, elapsed_ms=elapsed_ms)
     print(f"deskpilot host: trusted={trusted} (recorded in {path})")
     if trusted:
         return 0

@@ -29,29 +29,43 @@ gets one.
 - The launcher is the bundle's own executable. It derives the
   project root from its own path — the bundle is therefore
   **location-bound**: it only works at `app/DeskPilot.app` inside
-  the project checkout — and *spawns* (never execs, so the child
-  keeps the bundle as its responsible process) the project's
-  `.venv` interpreter running `deskpilot.app_host`.
+  the project checkout. Before spawning anything, the launcher
+  makes the Accessibility request itself — so the asking process
+  is unambiguously the bundle's own executable — and appends a
+  JSON status line with `stage` `"launcher"`. It then *spawns*
+  (never execs, so the child keeps the bundle as its responsible
+  process) the project's `.venv` interpreter running
+  `deskpilot.app_host`.
 - `deskpilot.app_host` calls `AXIsProcessTrustedWithOptions` with
-  the prompt option set, appends one JSON line
-  (`timestamp`, `trusted`, `pid`, `bundle_id`) to
-  `app/host_status.jsonl`, and exits `0` when trusted. When not
-  trusted it stays alive ~20 seconds — long enough for a permission
-  dialog to be seen at the console — then exits `3`. It performs no
-  automation; the Stage 2 live proof remains a separate, separately
-  gated step.
+  the prompt option set, appends its own status line (`stage`
+  `"host"`), and exits `0` when trusted. When not trusted it
+  stays alive ~20 seconds — long enough for a permission dialog
+  to be seen at the console — then exits `3`. It performs no
+  automation; the Stage 2 live proof remains a separate,
+  separately gated step.
+- Status lines (`timestamp`, `trusted`, `pid`, `bundle_id`,
+  `stage`, `elapsed_ms`) go to
+  `~/Library/Logs/DeskPilot/host_status.jsonl` — **outside the
+  project checkout, on purpose**: the checkout lives in a
+  SynologyDrive folder, and that folder's file-access TCC prompt
+  gated the old in-project log write, which made a Stage 2.5
+  launch look blocked on the Accessibility request when it was
+  actually blocked on the log (see the investigation section
+  below). The old `app/host_status.jsonl` still in the folder is
+  the frozen Stage 2.5 record; nothing writes there any more.
 
 ## Build and launch
 
 ```sh
 make app            # or: bash tools/build_app.sh
 open app/DeskPilot.app
-cat app/host_status.jsonl
+cat ~/Library/Logs/DeskPilot/host_status.jsonl
 ```
 
-The built bundle and `host_status.jsonl` are build/runtime
-artifacts and are gitignored; the committed sources are
-`tools/launcher.c`, `tools/build_app.sh`, `app/Info.plist`, and
+The built bundle is a build artifact and is gitignored; the
+status log lives outside the checkout (above) and is runtime
+output. The committed sources are `tools/launcher.c`,
+`tools/build_app.sh`, `app/Info.plist`, and
 `src/deskpilot/app_host.py`.
 
 ## Signing — and its limits, honestly
@@ -79,3 +93,63 @@ The upgrade path, when the app needs to leave this machine or the
 grant must provably survive rebuilds, is a Developer ID Application
 certificate: its designated requirement (identifier + team) is
 stable across rebuilds by construction.
+
+## The Accessibility investigation — state of play
+
+What four remote rounds (December 2026) and two instrumented
+builds have established on this machine (macOS 27.3):
+
+**Ruled out** — each was tested and did not change the outcome:
+
+- Unbundled callers: Terminal, a bare Homebrew interpreter, and
+  the bundled Python.app all return `False` silently.
+- A fresh boot with the owner logged in at the physical console.
+- The multi-display setup: external monitors were disconnected
+  and the result was the same on the single built-in display.
+- `tccutil reset Accessibility` for Terminal (the only identity
+  it had been applied to before Stage 2.6).
+- The bundle-with-Python-child identity (Stage 2.5): the host's
+  request returned `False` and no settings-list entry appeared.
+  That launch's apparent "block" was the status-log write being
+  gated by a SynologyDrive file-access prompt — a measurement
+  artifact, designed out in Stage 2.6 by moving the log.
+
+**Stage 2.6 — the launcher asks, the bundle id is reset, the log
+moves.** Three changes in one iteration: the status log moved to
+`~/Library/Logs/DeskPilot/`; the native launcher makes the
+request itself before spawning; and `tccutil reset Accessibility
+com.linhtruong.deskpilot` was run before the test launch (output:
+"Successfully reset Accessibility approval status for
+com.linhtruong.deskpilot"). Measured result (Dec 25, 2026;
+launch at 09:47:51 UTC):
+
+- Launcher (the bundle's own executable, pid 2766):
+  `trusted: false` — the call returned in **19.4 ms**.
+- Host (the Python child, pid 2768): `trusted: false`,
+  175.2 ms.
+- Both processes exited at the end of the host's designed 20 s
+  dwell and not a moment later: nothing blocked anywhere.
+- The tccd log proves attribution is *not* the problem: both
+  requests were evaluated with subject
+  `com.linhtruong.deskpilot` — the child's request carries the
+  bundle as its responsible process — and tccd answered
+  `REPLY: (0)` to the launcher's request in ~5 ms.
+- No dialog presented, and afterwards the system TCC database
+  holds **no row at all** for `com.linhtruong.deskpilot` — no
+  grant, no denial, no registration. (Other apps do have rows,
+  allowed and denied; DeskPilot is simply absent.)
+
+**Conclusion so far:** a clean negative. Making the request
+from the bundle's own native executable, after a bundle-id
+reset, with an unconfounded log, changes nothing on this
+machine: the request is answered `False` immediately, silently,
+and without leaving a record. Why tccd replies at once instead
+of presenting the prompt — or recording a denial, as it has for
+other apps — is **not yet explained**. Candidate factors, none
+yet tested: the ad-hoc signature (Developer ID is the upgrade
+path noted above); something about how macOS 27 handles
+prompt-based registration for an app with no prior TCC
+footprint; the missing
+`com.apple.private.tcc.manager.check-by-audit-token` entitlement
+that tccd's log remarks on (an Apple-private entitlement an
+ad-hoc build cannot hold). The next move is the owner's call.

@@ -6,9 +6,11 @@
 # on this machine no unbundled process (Terminal, a bare interpreter)
 # has been able to acquire it — requests return False silently and
 # nothing ever appears in the Accessibility list. The bundle's own
-# launcher (tools/launcher.c, compiled here) spawns the project's
-# interpreter running deskpilot.app_host, which keeps the bundle as
-# the responsible process for the request. See app/README.md.
+# launcher (tools/launcher.c, compiled here) makes the Accessibility
+# request itself and spawns the project's interpreter running
+# deskpilot.app_host, which makes its own request as the bundle's
+# child; both log to ~/Library/Logs/DeskPilot/host_status.jsonl.
+# See app/README.md.
 #
 # Signing is ad-hoc with the identifier pinned to the bundle id, so
 # the identity is stable for a given build on this machine. Ad-hoc
@@ -29,6 +31,7 @@ cp "$PROJECT_ROOT/app/Info.plist" "$CONTENTS/Info.plist"
 printf 'APPL????' > "$CONTENTS/PkgInfo"
 
 xcrun clang -O2 -Wall -Wextra -Werror \
+    -framework ApplicationServices -framework CoreFoundation \
     -o "$CONTENTS/MacOS/DeskPilot" \
     "$PROJECT_ROOT/tools/launcher.c"
 
