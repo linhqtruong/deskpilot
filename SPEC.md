@@ -50,9 +50,12 @@ A desktop automation AI agent (computer-use agent) built as:
       benchmarks, architecture) + BEAT_THEM.md (deep beat-them dive: per-system
       limits, ranked user complaints, beat-them matrix, spec delta) in this
       folder. Both are binding design inputs.
-- [ ] Architecture spec derived from the teardown (perception: screenshot vs
-      accessibility tree vs hybrid; grounding; planner/executor split;
-      verification step; HITL approval policies; retry/recovery).
+- [x] Architecture spec derived from the teardown — DONE: the README's
+      architecture is the spec (perception: accessibility tree first, vision
+      fallback; planner/grounder split; independent state-based verifier +
+      finish gate; risk-gated HITL approvals; no-progress detection before
+      retry). Implemented in Stage 2 (perception + executor) and Stage 3
+      (the agent loop), Dec 25, 2026.
 - [ ] Eval design: real desktop workflow task suite, MAST labeling, intervention
       arms — mirroring the Paper 01/02 QA chain so the paper writes from
       exports only.

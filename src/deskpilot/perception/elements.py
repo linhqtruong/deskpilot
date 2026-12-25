@@ -31,6 +31,18 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
+def normalise_text(text: str) -> str:
+    """Normalise a title or description for matching.
+
+    Lower-cases, collapses runs of whitespace and strips surrounding
+    quotes, so ``"  The  Save "`` and ``"the save"`` compare equal.
+    Matching in the grounder, the verifier and the ledger all goes
+    through this one function: three slightly different normalisers
+    would be three different ideas of what "the same element" means.
+    """
+    return " ".join(text.strip().strip("\"'").lower().split())
+
+
 @dataclass(frozen=True, slots=True)
 class ElementFrame:
     """An element's rectangle in screen points (top-left origin)."""

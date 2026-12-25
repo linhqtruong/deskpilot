@@ -1,0 +1,139 @@
+"""Stage 3 verifier tests: the deterministic grammar and the model judge.
+
+The state verifier's doctrine is under test as much as its parsing:
+an uncheckable criterion fails, an empty criterion list fails, and
+evidence is cited either way. The model verifier's doctrine: a reply
+that is not a parseable verdict is a failed verdict, never a pass.
+"""
+
+import json
+
+from deskpilot.perception.fake import FakeAXBackend, FakeAXNode
+from deskpilot.providers.base import ModelCapabilities
+from deskpilot.providers.fake import FakeProvider
+from deskpilot.types import StateView
+from deskpilot.verifier import ModelVerifier, StateVerifier
+
+CAPS = ModelCapabilities(
+    model_id="fake-judge",
+    vision=True,
+    grounding=True,
+    tool_calling=False,
+    context_window=32768,
+)
+
+
+def _backend() -> FakeAXBackend:
+    body = FakeAXNode(role="AXTextArea", title="Note body", value="hello from stage 3")
+    status = FakeAXNode(role="AXStaticText", title="Status", value="Saved")
+    window = FakeAXNode(role="AXWindow", title="Demo Notes", children=[body, status])
+    return FakeAXBackend(window, app_name="DemoNotes", window_title="Demo Notes")
+
+
+def _state(backend: FakeAXBackend) -> StateView:
+    return backend.capture_snapshot().state_view()
+
+
+# -- StateVerifier ---------------------------------------------------------------
+
+
+def test_state_verifier_passes_met_criteria_with_evidence():
+    backend = _backend()
+    verdict = StateVerifier(backend).verify(
+        ["value of Note body is hello from stage 3", "element exists: Status"],
+        _state(backend),
+    )
+    assert verdict.passed
+    assert len(verdict.evidence) == 2
+
+
+def test_state_verifier_fails_unmet_criteria_and_names_them():
+    backend = _backend()
+    verdict = StateVerifier(backend).verify(
+        ["value of Status is Draft", "element exists: Status"], _state(backend)
+    )
+    assert not verdict.passed
+    assert "1 of 2 criteria unmet" in verdict.reason
+
+
+def test_state_verifier_supports_the_whole_grammar():
+    backend = _backend()
+    state = _state(backend)
+    verifier = StateVerifier(backend)
+    assert verifier.verify(["element absent: Delete confirmation"], state).passed
+    assert verifier.verify(["value of Note body contains stage 3"], state).passed
+    assert verifier.verify(["window title contains Demo"], state).passed
+    assert verifier.verify(["frontmost app is DemoNotes"], state).passed
+    assert not verifier.verify(["element absent: Status"], state).passed
+    assert not verifier.verify(["value of Missing is x"], state).passed
+
+
+def test_state_verifier_fails_what_it_cannot_check():
+    backend = _backend()
+    state = _state(backend)
+    verdict = StateVerifier(backend).verify(["the note looks complete"], state)
+    assert not verdict.passed
+    assert "not in a checkable form" in verdict.evidence[0]
+    # Element criteria without a backend are uncheckable, not passed.
+    verdict = StateVerifier().verify(["element exists: Status"], state)
+    assert not verdict.passed
+    assert "no snapshot" in verdict.evidence[0]
+
+
+def test_state_verifier_fails_an_empty_criterion_list():
+    backend = _backend()
+    verdict = StateVerifier(backend).verify([], _state(backend))
+    assert not verdict.passed
+    assert "no success criteria" in verdict.reason
+
+
+# -- ModelVerifier -----------------------------------------------------------------
+
+
+def test_model_verifier_parses_a_json_verdict():
+    reply = json.dumps({"passed": True, "evidence": ["the state shows it"], "reason": "met"})
+    verifier = ModelVerifier(FakeProvider(CAPS, replies=[reply]))
+    verdict = verifier.verify(["some free-form criterion"], StateView(ax_revision=1))
+    assert verdict.passed
+    assert verdict.evidence == ("the state shows it",)
+    assert verdict.reason == "met"
+
+
+def test_model_verifier_can_fail_a_run():
+    reply = json.dumps({"passed": False, "evidence": [], "reason": "not shown"})
+    verifier = ModelVerifier(FakeProvider(CAPS, replies=[reply]))
+    verdict = verifier.verify(["some free-form criterion"], StateView(ax_revision=1))
+    assert not verdict.passed
+    assert verdict.reason == "not shown"
+
+
+def test_model_verifier_treats_garbage_as_a_failed_verdict():
+    verifier = ModelVerifier(FakeProvider(CAPS, replies=["the criteria are totally met!"]))
+    verdict = verifier.verify(["some free-form criterion"], StateView(ax_revision=1))
+    assert not verdict.passed
+    assert "no usable verdict" in verdict.reason
+
+
+def test_model_verifier_treats_a_provider_failure_as_a_failed_verdict():
+    def boom(messages):
+        raise RuntimeError("judge is down")
+
+    verifier = ModelVerifier(FakeProvider(CAPS, responder=boom))
+    verdict = verifier.verify(["some free-form criterion"], StateView(ax_revision=1))
+    assert not verdict.passed
+    assert "judge is down" in verdict.reason
+
+
+def test_model_verifier_rejects_a_non_boolean_passed_field():
+    reply = json.dumps({"passed": "yes", "evidence": [], "reason": ""})
+    verifier = ModelVerifier(FakeProvider(CAPS, replies=[reply]))
+    verdict = verifier.verify(["some free-form criterion"], StateView(ax_revision=1))
+    assert not verdict.passed
+    assert "not a boolean" in verdict.reason
+
+
+def test_model_verifier_fails_an_empty_criterion_list_without_calling():
+    provider = FakeProvider(CAPS, replies=[])
+    verdict = ModelVerifier(provider).verify([], StateView(ax_revision=1))
+    assert not verdict.passed
+    assert provider.calls == []

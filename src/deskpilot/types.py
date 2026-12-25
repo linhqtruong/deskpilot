@@ -192,11 +192,25 @@ class Task:
 
 @dataclass(frozen=True, slots=True)
 class PlanStep:
-    """One step of a plan, with the criteria its completion is judged by."""
+    """One step of a plan, with the criteria its completion is judged by.
+
+    ``target``, ``action`` and ``text`` are the step's structured form,
+    added with the agent loop in Stage 3: the grounder resolves
+    ``target`` (a description such as ``"the Save button"``) and the
+    loop performs ``action`` with ``text`` as its payload (the AX
+    action name, the text to type, the keys to press). A step that
+    leaves them unset is executed by inference from its instruction —
+    type when it carries text, an AX press otherwise — but planners
+    are expected to state them: a plan the loop has to guess at is a
+    plan that cannot be audited.
+    """
 
     index: int
     instruction: str
     success_criteria: tuple[str, ...] = ()
+    target: str = ""
+    action: ActionKind | None = None
+    text: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

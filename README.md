@@ -1,6 +1,6 @@
 # DeskPilot — a from-scratch, local-first computer-use agent for macOS
 
-> **Working name** (open to change at review). Status: **design complete, build starting** — December 2026.
+> **Working name** (open to change at review). Status: **Stages 0–3 built and verified** — December 2026. The agent loop runs end to end on the simulated desktop with scripted and fake-model components (154 tests, lint and strict type-check clean); live-model runs are a separate later step — the local model hosts are reserved by another project's campaign, and live perception awaits the macOS Accessibility grant for the hosting process.
 > This README is the project's design and decision document. Nothing in it claims a result that has not been measured; where a number appears, it is a published figure from the cited systems, and DeskPilot's own bars are filled in by its evaluation harness, not by marketing.
 
 DeskPilot is an automation AI agent that controls a real Mac the way a careful human operator would: it **perceives** the screen (accessibility tree first, screenshots as fallback), **plans** a task, **acts** (mouse, keyboard, apps, files, sandboxed shell), and **verifies its own work** before calling anything done. It is written **from scratch** — its own agent loop, perception, grounding, and action layers — and it runs **local-first** on open-weight models served by Ollama, with an optional API model slotted behind the same loop for comparison.
@@ -70,6 +70,9 @@ flowchart TD
     AE --> V[Verifier<br/>independent, state-based]
     V -->|success criteria met| DONE[Task complete]
     V -->|not met| O
+    O --> NP[No-Progress Detector<br/>stall counting → escalation]
+    AE -.-> NP
+    L -.->|sealed with the trace| LA[(ledger.json<br/>versioned artefact)]
     O --> TR[Trace Recorder<br/>every step, replayable]
     PER --> TR
     AE --> TR
@@ -84,15 +87,16 @@ flowchart TD
 **Component responsibilities**
 
 - **Orchestrator** — the thin loop: perceive → plan → act → verify, with budgets (steps, time, no-progress window). Deliberately thin; hierarchy was removed in the strongest open design and gained ~13 points.
-- **Planner** — decomposes the task into steps with explicit success criteria per step.
+- **Planner** — decomposes the task into steps with explicit success criteria per step. Two implementations: a model planner (strict JSON plans through the provider seam, criteria written in the verifier's checkable forms) and a scripted planner for tests and fixtures.
 - **Perception Service** — returns a unified state view: the AX accessibility tree (elements, roles, labels, frames) plus a screenshot when the tree is insufficient.
 - **Grounder** — resolves a planned target ("the Export button") to exact coordinates or an AX element, using the tree first and a vision model only on fallback.
 - **Safety Gate** — classifies each action's risk; irreversible or external actions pause for human approval with full context (what, why, what changes).
 - **Action Executor** — performs AX actions, synthetic input, app control, file operations, and sandboxed shell commands; returns a state diff after every action.
-- **Verifier** — an independent check (separate prompt, state-based criteria) that must pass before a step or task is marked complete.
-- **Constraint Ledger** — every constraint from the task and every fact established mid-run, in a form the planner and verifier both read.
+- **Verifier** — an independent check that must pass before a step is marked complete, and — as the **finish gate** — before the *task* is: after the last step, every criterion of the plan is re-checked against the final state, so no component's claim of success is ever sufficient on its own. The deterministic state verifier judges a small checkable grammar (element exists/absent, value is/contains, window title, frontmost app); a model verifier exists for free-form criteria and is advisory by design.
+- **No-Progress Detector** — watches the observed state revisions around every action; the same action leaving the world unchanged, or any actions stalling consecutively, escalates the run to a human at the configured window instead of burning the budget.
+- **Constraint Ledger** — every constraint from the task and every fact established mid-run, in a form the planner and verifier both read. Machine-checkable constraint forms (`forbid element:`, `forbid text:`, `require element:`) are verified against the state before and after every action; the ledger is saved as a versioned `ledger.json` artefact beside each trace.
 - **Trace Recorder** — append-only log of the full run; the single source of truth for evaluation and for the paper.
-- **Model Provider** — one interface, two backends: local Ollama (default) and an optional API model. The loop never knows which brain is attached.
+- **Model Provider** — one interface, several backends: local Ollama (default), an optional API model, a metering wrapper that accumulates the run's cost, and a fake for tests. The loop never knows which brain is attached.
 
 ## Agent workflow
 
@@ -248,6 +252,61 @@ classDiagram
     Verifier --> ModelProvider
 ```
 
+The Stage 3 implementations behind those interfaces:
+
+```mermaid
+classDiagram
+    class ModelPlanner {
+        +decompose(task, state) Plan
+    }
+    class ScriptedPlanner {
+        +decompose(task, state) Plan
+    }
+    Planner <|.. ModelPlanner
+    Planner <|.. ScriptedPlanner
+    ModelPlanner --> ModelProvider
+    class AXGrounder {
+        +resolve(target, state) Target
+    }
+    class VisionGrounder {
+        +resolve(target, state) Target
+    }
+    class LayeredGrounder {
+        +resolve(target, state) Target
+    }
+    Grounder <|.. AXGrounder
+    Grounder <|.. VisionGrounder
+    Grounder <|.. LayeredGrounder
+    LayeredGrounder --> AXGrounder
+    LayeredGrounder --> VisionGrounder
+    VisionGrounder --> VisionProvider
+    VisionProvider --> ModelProvider
+    class StateVerifier {
+        +verify(criteria, state) Verdict
+    }
+    class ModelVerifier {
+        +verify(criteria, state) Verdict
+    }
+    Verifier <|.. StateVerifier
+    Verifier <|.. ModelVerifier
+    ModelVerifier --> ModelProvider
+    class NoProgressDetector {
+        +observe(observation) bool
+        +escalated bool
+    }
+    Orchestrator --> NoProgressDetector
+    class MeteredProvider {
+        +complete(messages) Completion
+        +snapshot() CostAccounting
+    }
+    class FakeProvider {
+        +complete(messages) Completion
+    }
+    ModelProvider <|.. MeteredProvider
+    ModelProvider <|.. FakeProvider
+    MeteredProvider --> ModelProvider
+```
+
 ---
 
 ## Where the frontier stands (published figures)
@@ -298,14 +357,15 @@ DeskPilot does not claim a row in the score table until its harness produces one
 deskpilot/
 ├── src/deskpilot/
 │   ├── orchestrator.py      # the thin agent loop
-│   ├── planner.py
+│   ├── planner.py           # Planner: model-backed + scripted
 │   ├── perception/          # AX tree + vision providers
-│   ├── grounder.py
+│   ├── grounder.py          # Grounder: AX, vision, layered
 │   ├── executor.py          # AX actions, input, sandboxed shell
-│   ├── verifier.py
-│   ├── ledger.py            # constraint ledger
+│   ├── verifier.py          # Verifier: deterministic state + model
+│   ├── ledger.py            # constraint ledger (versioned artefact)
+│   ├── progress.py          # no-progress detection + escalation
 │   ├── safety.py            # risk gate + approvals
-│   ├── providers/           # ModelProvider: Ollama (default), API (optional)
+│   ├── providers/           # ModelProvider: Ollama (default), API, metering, fake
 │   └── trace.py             # recorder + replay
 ├── evals/
 │   ├── tasks/               # the personal-workflow task suite
@@ -324,7 +384,7 @@ deskpilot/
 | 0 | Teardown + this design | ✅ Done (Dec 2026) |
 | 1 | Harness, trace format, replay tool, state-based checkers | ✅ Done (Dec 2026) — checker proven on hand-checked fixture cases |
 | 2 | Perception (AX-first + vision fallback) and executor on macOS | ✅ Done (Dec 2026) — AX capture, stale-state guard, gated executor, all proven on the fake backend under trace; the one live TextEdit pass is preflight-gated on the macOS Accessibility grant for the hosting process |
-| 3 | Agent loop v1: planner/grounder split, ledger, verifier, safety gate | End-to-end tasks on the local model |
+| 3 | Agent loop v1: planner/grounder split, ledger, verifier, safety gate | ✅ Done (Dec 2026) — the full loop runs end to end on the simulated desktop (scripted + fake-model components): a two-step task closes through the finish gate, and a broken-Save variant escalates via no-progress detection instead of looping or claiming success. End-to-end tasks on the *local model* are the next gate: they wait on the model hosts freeing up and, for live perception, the Accessibility grant |
 | 4 | Evaluation campaign: own suite + OSWorld-Verified subset, failure labeling | Every number recomputed from sealed traces |
 | 5 | Intervention arms + model comparison arm | Per-failure-mode results table |
 | 6 | Public release + Paper 03 draft from eval exports | Paper numbers trace to exports only |

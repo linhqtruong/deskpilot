@@ -1,9 +1,12 @@
-"""Stage 0 scaffold tests: interfaces exist, wire up, and fail honestly.
+"""Interface tests: components exist, wire up, and fail honestly.
 
-Nothing in Stage 0 pretends to work: every not-yet-implemented
-component raises NotImplementedError naming its stage, and these tests
-pin that contract so a later stage cannot silently leave a stub behind
-without updating the suite.
+Born as the Stage 0 scaffold tests — every not-yet-implemented
+component raised NotImplementedError naming its stage — and updated
+stage by stage as the implementations landed, most recently in
+Stage 3 (the agent loop, the provider transports, vision grounding,
+ledger violation checks). The contract that survives every stage: a
+component that cannot do its job says so, in the open, and never
+pretends.
 """
 
 import pytest
@@ -90,16 +93,20 @@ def test_ledger_records_constraints_and_facts_in_order():
     assert ledger.facts == ("the export folder exists",)
 
 
-def test_ledger_violations_waits_for_perception_stage():
+def test_ledger_violations_on_an_empty_ledger_is_empty():
     ledger = ConstraintLedger()
-    with pytest.raises(NotImplementedError):
-        ledger.violations(StateView(ax_revision=1))
+    assert ledger.violations(StateView(ax_revision=1)) == ()
 
 
-def test_orchestrator_run_waits_for_agent_loop_stage():
+def test_orchestrator_run_fails_closed_when_perception_is_unavailable():
+    # The scaffold orchestrator's perception service has no providers:
+    # the Stage 3 loop records that as a labelled failure rather than
+    # raising out of run() or inventing a state to plan against.
     orchestrator = _orchestrator()
-    with pytest.raises(NotImplementedError):
-        orchestrator.run(Task(task_id="t-1", instruction="do a thing"))
+    result = orchestrator.run(Task(task_id="t-1", instruction="do a thing"))
+    assert result.outcome is Outcome.FAILURE
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.EXECUTION_ERROR
 
 
 def test_perception_providers_capture_in_stage_2(tmp_path):
@@ -118,7 +125,9 @@ def test_perception_providers_capture_in_stage_2(tmp_path):
     vision = VisionProvider(tmp_path, backend=_StubScreenshot())
     shot = vision.capture()
     assert shot.screenshot_ref is not None
-    with pytest.raises(NotImplementedError):
+    # Grounding is implemented in Stage 3 — as a model task. With no
+    # model attached the provider refuses rather than guessing a point.
+    with pytest.raises(RuntimeError):
         vision.ground(shot.screenshot_ref, "the OK button")
 
 
@@ -126,23 +135,53 @@ def test_ollama_provider_requires_declared_capabilities():
     provider = OllamaProvider(OllamaConfig(model="qwen3-vl"))
     with pytest.raises(RuntimeError):
         _ = provider.capabilities
-    declared = OllamaProvider(OllamaConfig(model="qwen3-vl", capabilities=CAPS))
+
+    def stub_transport(url, payload, headers):
+        return {
+            "model": "qwen3-vl",
+            "message": {"role": "assistant", "content": "hello"},
+            "prompt_eval_count": 11,
+            "eval_count": 7,
+        }
+
+    declared = OllamaProvider(
+        OllamaConfig(model="qwen3-vl", capabilities=CAPS), transport=stub_transport
+    )
     assert declared.capabilities is CAPS
-    with pytest.raises(NotImplementedError):
-        declared.complete([])
+    # Stage 3: complete() is implemented, exercised here through the
+    # stub transport — no Ollama server exists in this test.
+    completion = declared.complete([])
+    assert completion.text == "hello"
+    assert completion.tokens_in == 11
+    assert completion.tokens_out == 7
 
 
 def test_api_provider_reads_key_from_environment(monkeypatch):
+    def stub_transport(url, payload, headers):
+        assert headers["Authorization"] == "Bearer test-only-value"
+        return {
+            "model": "m",
+            "choices": [{"message": {"role": "assistant", "content": "hi"}}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 3},
+        }
+
     provider = APIProvider(
-        APIConfig(model="m", base_url="https://example.invalid", api_key_env="DESKPILOT_TEST_KEY")
+        APIConfig(
+            model="m",
+            base_url="https://example.invalid",
+            api_key_env="DESKPILOT_TEST_KEY",
+            capabilities=CAPS,
+        ),
+        transport=stub_transport,
     )
     monkeypatch.delenv("DESKPILOT_TEST_KEY", raising=False)
     with pytest.raises(RuntimeError):
         _ = provider.api_key
     monkeypatch.setenv("DESKPILOT_TEST_KEY", "test-only-value")
     assert provider.api_key == "test-only-value"
-    with pytest.raises(NotImplementedError):
-        provider.complete([])
+    completion = provider.complete([])
+    assert completion.text == "hi"
+    assert completion.tokens_in == 5
 
 
 def test_trace_records_round_trip_through_dicts():

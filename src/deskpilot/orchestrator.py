@@ -7,15 +7,63 @@ component can be tested and replaced in isolation. Component hierarchy
 above the loop is deliberately absent: the strongest open design
 removed it and gained measurably (README, Architecture).
 
-The loop itself is implemented in Stage 3, once perception and the
-executor exist. This module fixes the wiring and the contract now.
+The loop, as implemented in Stage 3:
+
+1. Seed the constraint ledger from the task; perceive; plan.
+2. Per plan step, per attempt (two attempts, then one whole-plan
+   replan, then the step fails the run):
+   perceive → check ledger violations → ground the step's target →
+   execute through the injected executor stack (in real wiring the
+   Stage 2 ``GatedExecutor`` over ``DesktopExecutor``, so every action
+   is risk-gated and stale-state-guarded) → perceive again → check
+   violations → feed the no-progress detector → verify the step's
+   criteria against the fresh state.
+3. Close only through the **finish gate**: after the last step, the
+   finish verifier (the step verifier unless a distinct one is wired)
+   re-checks *every* criterion of the plan against the final state.
+   The loop claims success only when that gate passes — a component's
+   say-so, including a model verifier's, is never sufficient.
+
+With a recorder supplied, the orchestrator is the trace's writer: one
+step record per loop step (plus one for the finish gate), carrying the
+plan instruction, the grounded target and its layer, the action, the
+observed diff, the verdict and the step's cost — the fields the
+:class:`~deskpilot.trace.StepRecord` schema exists for. Drivers that
+use an executor *outside* the loop record through
+:class:`~deskpilot.executor.RecordingExecutor` instead. At seal time
+the ledger artefact is written beside the trace.
+
+The loop is total over component failures: a planner, perception,
+grounder, executor or verifier that raises is recorded as the failure
+it is (labelled, in the trace and the result), never propagated and
+never papered over.
 """
 
 from __future__ import annotations
 
+import itertools
+import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from deskpilot.types import Budget, RunResult, Task
+from deskpilot.grounder import GroundingError
+from deskpilot.planner import PlanError
+from deskpilot.progress import NoProgressDetector, StepObservation, action_key
+from deskpilot.trace import RunFooter, RunHeader, StepRecord
+from deskpilot.types import (
+    Action,
+    ActionKind,
+    Budget,
+    CostAccounting,
+    FailureCategory,
+    FailureLabel,
+    Outcome,
+    Plan,
+    RunResult,
+    StateView,
+    Task,
+    Verdict,
+)
 
 if TYPE_CHECKING:
     from deskpilot.executor import ActionExecutor
@@ -23,9 +71,48 @@ if TYPE_CHECKING:
     from deskpilot.ledger import ConstraintLedger
     from deskpilot.perception.service import PerceptionService
     from deskpilot.planner import Planner
+    from deskpilot.providers.metering import MeteredProvider
     from deskpilot.safety import SafetyGate
     from deskpilot.trace import TraceRecorder
     from deskpilot.verifier import Verifier
+
+_MAX_STEP_ATTEMPTS = 2
+"""Attempts per plan step before the step is declared failed.
+
+One retry after a fresh perception: enough for a transient miss (a
+window still settling, a target that appeared a beat late), few enough
+that a genuinely stuck step reaches the replan — and the no-progress
+detector — quickly.
+"""
+
+
+def _now_iso() -> str:
+    """The current UTC time as an ISO-8601 string."""
+    return datetime.now(UTC).isoformat()
+
+
+def _add_cost(total: CostAccounting, delta: CostAccounting) -> CostAccounting:
+    """Sum two cost accountings, field by field."""
+    return CostAccounting(
+        model_calls=total.model_calls + delta.model_calls,
+        tokens_in=total.tokens_in + delta.tokens_in,
+        tokens_out=total.tokens_out + delta.tokens_out,
+        cost_usd=total.cost_usd + delta.cost_usd,
+        wall_clock_s=total.wall_clock_s + delta.wall_clock_s,
+    )
+
+
+def _cost_delta(
+    before: CostAccounting, after: CostAccounting, wall_clock_s: float
+) -> CostAccounting:
+    """The cost between two meter snapshots, with measured wall time."""
+    return CostAccounting(
+        model_calls=after.model_calls - before.model_calls,
+        tokens_in=after.tokens_in - before.tokens_in,
+        tokens_out=after.tokens_out - before.tokens_out,
+        cost_usd=after.cost_usd - before.cost_usd,
+        wall_clock_s=wall_clock_s,
+    )
 
 
 class Orchestrator:
@@ -43,6 +130,11 @@ class Orchestrator:
         ledger: ConstraintLedger,
         recorder: TraceRecorder | None = None,
         budget: Budget | None = None,
+        finish_verifier: Verifier | None = None,
+        cost_meter: MeteredProvider | None = None,
+        provider_id: str = "unknown",
+        model_id: str = "unknown",
+        host: str = "local",
     ) -> None:
         """Wire the loop from its components.
 
@@ -50,13 +142,25 @@ class Orchestrator:
             planner: Decomposes tasks into criteria-bearing steps.
             perception: Captures state views for planning and checking.
             grounder: Resolves step targets to actionable locations.
-            safety_gate: Classifies risk and issues approvals.
+            safety_gate: The gate the executor stack was built with;
+                held for the wiring's completeness — gating itself
+                happens inside the executor stack (Stage 2's
+                ``GatedExecutor``), so a denied action never dispatches.
             executor: Performs actions and reports observed diffs.
             verifier: Judges step criteria against captured state.
             ledger: The run's constraint ledger.
             recorder: Trace recorder; when omitted, runs are untraced
                 (the eval harness always supplies one).
             budget: Runaway protection; defaults to :class:`Budget`.
+            finish_verifier: The verifier of the finish gate, when a
+                distinct one is wired (the deterministic wiring puts a
+                state verifier here even when steps are model-judged);
+                defaults to ``verifier``.
+            cost_meter: A metered provider whose snapshots price each
+                step; without one, step costs carry wall-clock time only.
+            provider_id: Recorded in the trace header.
+            model_id: Recorded in the trace header.
+            host: Recorded in the trace header.
         """
         self._planner = planner
         self._perception = perception
@@ -67,6 +171,11 @@ class Orchestrator:
         self._ledger = ledger
         self._recorder = recorder
         self._budget = budget if budget is not None else Budget()
+        self._finish_verifier = finish_verifier
+        self._cost_meter = cost_meter
+        self._provider_id = provider_id
+        self._model_id = model_id
+        self._host = host
 
     @property
     def budget(self) -> Budget:
@@ -76,8 +185,420 @@ class Orchestrator:
     def run(self, task: Task) -> RunResult:
         """Run ``task`` to a verified outcome and report the result.
 
-        The loop: perceive, plan, then per step — ground, gate,
-        execute, observe, verify — closing only when the final
-        whole-task verification passes. Implemented in Stage 3.
+        The loop: perceive, plan, then per step — ground, gate (inside
+        the executor stack), execute, observe, verify — closing only
+        when the finish gate passes. See the module docstring for the
+        full contract, including how failures are labelled.
         """
-        raise NotImplementedError("Orchestrator.run is implemented in Stage 3 (agent loop)")
+        started = time.monotonic()
+        recorder = self._recorder
+        if recorder is not None:
+            recorder.start(
+                RunHeader(
+                    task_id=task.task_id,
+                    instruction=task.instruction,
+                    provider_id=self._provider_id,
+                    model_id=self._model_id,
+                    host=self._host,
+                    started_at=_now_iso(),
+                    config={"stage": "3"},
+                )
+            )
+        for constraint in task.constraints:
+            self._ledger.add_constraint(constraint)
+        try:
+            outcome, failure, steps_taken, cost = self._drive(task, started)
+            if self._cost_meter is not None:
+                # The meter is run-scoped: its snapshot is the run's
+                # true model cost, planning included. (Step records
+                # carry per-step deltas; the planning call precedes
+                # the first step, so only the footer can hold it.)
+                metered = self._cost_meter.snapshot()
+                total_cost = CostAccounting(
+                    model_calls=metered.model_calls,
+                    tokens_in=metered.tokens_in,
+                    tokens_out=metered.tokens_out,
+                    cost_usd=metered.cost_usd,
+                    wall_clock_s=time.monotonic() - started,
+                )
+            else:
+                total_cost = CostAccounting(
+                    model_calls=cost.model_calls,
+                    tokens_in=cost.tokens_in,
+                    tokens_out=cost.tokens_out,
+                    cost_usd=cost.cost_usd,
+                    wall_clock_s=time.monotonic() - started,
+                )
+            trace_path: str | None = None
+            if recorder is not None:
+                recorder.seal(
+                    RunFooter(
+                        outcome=outcome,
+                        steps_taken=steps_taken,
+                        cost=total_cost,
+                        failure=failure,
+                        finished_at=_now_iso(),
+                    )
+                )
+                self._ledger.save(recorder.path.parent / "ledger.json")
+                trace_path = str(recorder.path)
+            return RunResult(
+                task_id=task.task_id,
+                outcome=outcome,
+                steps_taken=steps_taken,
+                cost=total_cost,
+                failure=failure,
+                trace_path=trace_path,
+            )
+        finally:
+            if recorder is not None:
+                recorder.close()
+
+    # -- the loop itself ---------------------------------------------------
+
+    def _drive(
+        self, task: Task, started: float
+    ) -> tuple[Outcome, FailureLabel | None, int, CostAccounting]:
+        """Drive the loop; return (outcome, failure, steps, cost)."""
+        budget = self._budget
+        detector = NoProgressDetector(window=budget.no_progress_window)
+        indices = itertools.count()
+        run_cost = CostAccounting()
+        steps_taken = 0
+
+        def record(step_record: StepRecord) -> None:
+            if self._recorder is not None:
+                self._recorder.append_step(step_record)
+
+        try:
+            state = self._perception.capture()
+        except Exception as exc:
+            return (
+                Outcome.FAILURE,
+                FailureLabel(
+                    FailureCategory.EXECUTION_ERROR,
+                    note=f"perception failed before planning: {exc}",
+                ),
+                steps_taken,
+                run_cost,
+            )
+        plan, plan_failure = self._plan(task, state)
+        if plan is None:
+            return Outcome.FAILURE, plan_failure, steps_taken, run_cost
+
+        replan_used = False
+        step_pos = 0
+        while step_pos < len(plan.steps):
+            step = plan.steps[step_pos]
+            step_done = False
+            last_failure: FailureLabel | None = None
+            attempts = 0
+            while attempts < _MAX_STEP_ATTEMPTS and not step_done:
+                attempts += 1
+                if steps_taken >= budget.max_steps:
+                    return (
+                        Outcome.ABORTED,
+                        FailureLabel(
+                            FailureCategory.UNKNOWN,
+                            step.index,
+                            f"step budget exhausted ({budget.max_steps} actions)",
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
+                if time.monotonic() - started > budget.max_wall_clock_s:
+                    return (
+                        Outcome.ABORTED,
+                        FailureLabel(
+                            FailureCategory.UNKNOWN,
+                            step.index,
+                            "wall-clock budget exhausted",
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
+                try:
+                    state = self._perception.capture()
+                except Exception as exc:
+                    return (
+                        Outcome.FAILURE,
+                        FailureLabel(
+                            FailureCategory.EXECUTION_ERROR,
+                            step.index,
+                            f"perception failed: {exc}",
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
+                violations = self._ledger.violations(state)
+                if violations:
+                    record(
+                        StepRecord(
+                            step_index=next(indices),
+                            state_summary=state.summary,
+                            ax_revision=state.ax_revision,
+                            plan_instruction=step.instruction,
+                            verdict_passed=False,
+                            verdict_reason=(
+                                "constraint violated before acting: " + "; ".join(violations)
+                            ),
+                        )
+                    )
+                    return (
+                        Outcome.FAILURE,
+                        FailureLabel(
+                            FailureCategory.CONSTRAINT_VIOLATION,
+                            step.index,
+                            "; ".join(violations),
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
+                target_description = step.target or step.instruction
+                try:
+                    target = self._grounder.resolve(target_description, state)
+                except GroundingError as exc:
+                    record(
+                        StepRecord(
+                            step_index=next(indices),
+                            state_summary=state.summary,
+                            ax_revision=state.ax_revision,
+                            plan_instruction=step.instruction,
+                            target_description=target_description,
+                            diff_summary=f"grounding failed: {exc}",
+                            verdict_passed=False,
+                            verdict_reason=str(exc),
+                        )
+                    )
+                    last_failure = FailureLabel(
+                        FailureCategory.GROUNDING_ERROR, step.index, str(exc)
+                    )
+                    continue
+                kind = step.action or (
+                    ActionKind.TYPE_TEXT if step.text is not None else ActionKind.AX_ACTION
+                )
+                action = Action(
+                    kind=kind,
+                    target=target,
+                    text=step.text,
+                    based_on_revision=state.ax_revision,
+                    description=step.instruction,
+                )
+                meter_before = self._cost_meter.snapshot() if self._cost_meter is not None else None
+                step_started = time.monotonic()
+                result = self._executor.execute(action)
+                steps_taken += 1
+                step_wall = time.monotonic() - step_started
+                if meter_before is not None and self._cost_meter is not None:
+                    step_cost = _cost_delta(meter_before, self._cost_meter.snapshot(), step_wall)
+                else:
+                    step_cost = CostAccounting(wall_clock_s=step_wall)
+                run_cost = _add_cost(run_cost, step_cost)
+                try:
+                    after = self._perception.capture()
+                except Exception as exc:
+                    record(
+                        StepRecord(
+                            step_index=next(indices),
+                            state_summary=state.summary,
+                            ax_revision=state.ax_revision,
+                            plan_instruction=step.instruction,
+                            target_description=target.description,
+                            grounding_layer=target.layer.value,
+                            action_kind=kind.value,
+                            action_description=step.instruction,
+                            diff_changed=result.diff.changed,
+                            diff_summary=result.diff.summary,
+                            verdict_passed=False,
+                            verdict_reason=f"perception failed after the action: {exc}",
+                            cost=step_cost,
+                        )
+                    )
+                    return (
+                        Outcome.FAILURE,
+                        FailureLabel(
+                            FailureCategory.EXECUTION_ERROR,
+                            step.index,
+                            f"perception failed after the action: {exc}",
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
+                escalated = detector.observe(
+                    StepObservation(
+                        key=action_key(kind.value, target.description, step.instruction),
+                        revision_before=state.ax_revision,
+                        revision_after=after.ax_revision,
+                        diff_changed=result.diff.changed,
+                    )
+                )
+                violations_after = self._ledger.violations(after)
+                if violations_after:
+                    verdict = Verdict(
+                        passed=False,
+                        reason=(
+                            "constraint violated by the action's effect: "
+                            + "; ".join(violations_after)
+                        ),
+                    )
+                elif not result.ok:
+                    verdict = Verdict(
+                        passed=False,
+                        reason=f"action failed: {result.error or result.diff.summary}",
+                    )
+                else:
+                    try:
+                        verdict = self._verifier.verify(step.success_criteria, after)
+                    except Exception as exc:
+                        verdict = Verdict(passed=False, reason=f"verifier failed: {exc}")
+                record(
+                    StepRecord(
+                        step_index=next(indices),
+                        state_summary=after.summary,
+                        ax_revision=state.ax_revision,
+                        plan_instruction=step.instruction,
+                        target_description=target.description,
+                        grounding_layer=target.layer.value,
+                        action_kind=kind.value,
+                        action_description=step.instruction,
+                        diff_changed=result.diff.changed,
+                        diff_summary=result.diff.summary or (result.error or ""),
+                        verdict_passed=verdict.passed,
+                        verdict_reason=verdict.reason or "; ".join(verdict.evidence),
+                        cost=step_cost,
+                    )
+                )
+                if violations_after:
+                    return (
+                        Outcome.FAILURE,
+                        FailureLabel(
+                            FailureCategory.CONSTRAINT_VIOLATION,
+                            step.index,
+                            "; ".join(violations_after),
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
+                if escalated:
+                    return (
+                        Outcome.NEEDS_HUMAN,
+                        FailureLabel(
+                            FailureCategory.NO_PROGRESS,
+                            step.index,
+                            "no progress: the same action left the observed state "
+                            f"unchanged {detector.window} times; escalating to a human "
+                            "instead of retrying",
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
+                if verdict.passed:
+                    self._ledger.record_fact(f"step {step.index} verified: {step.instruction}")
+                    step_done = True
+                elif not result.ok:
+                    if result.error == "approval_denied":
+                        category = FailureCategory.HUMAN_DENIED
+                    elif result.error is not None and "stale" in result.error:
+                        category = FailureCategory.STALE_STATE
+                    else:
+                        category = FailureCategory.EXECUTION_ERROR
+                    last_failure = FailureLabel(
+                        category, step.index, result.error or result.diff.summary
+                    )
+                else:
+                    last_failure = FailureLabel(
+                        FailureCategory.PLANNING_ERROR,
+                        step.index,
+                        f"step criteria unmet after the action: {verdict.reason}",
+                    )
+            if step_done:
+                step_pos += 1
+                continue
+            if not replan_used:
+                replan_used = True
+                try:
+                    fresh = self._perception.capture()
+                except Exception as exc:
+                    return (
+                        Outcome.FAILURE,
+                        FailureLabel(
+                            FailureCategory.EXECUTION_ERROR,
+                            step.index,
+                            f"perception failed while replanning: {exc}",
+                        ),
+                        steps_taken,
+                        run_cost,
+                    )
+                new_plan, replan_failure = self._plan(task, fresh)
+                if new_plan is None:
+                    return Outcome.FAILURE, replan_failure, steps_taken, run_cost
+                plan = new_plan
+                step_pos = 0
+                continue
+            return (
+                Outcome.FAILURE,
+                last_failure
+                or FailureLabel(
+                    FailureCategory.PLANNING_ERROR, step.index, "step failed without a verdict"
+                ),
+                steps_taken,
+                run_cost,
+            )
+
+        # -- the finish gate ------------------------------------------------
+        try:
+            final_state = self._perception.capture()
+        except Exception as exc:
+            return (
+                Outcome.FAILURE,
+                FailureLabel(
+                    FailureCategory.EXECUTION_ERROR,
+                    note=f"perception failed at the finish gate: {exc}",
+                ),
+                steps_taken,
+                run_cost,
+            )
+        gate = self._finish_verifier if self._finish_verifier is not None else self._verifier
+        all_criteria = tuple(
+            criterion for plan_step in plan.steps for criterion in plan_step.success_criteria
+        )
+        try:
+            final_verdict = gate.verify(all_criteria, final_state)
+        except Exception as exc:
+            final_verdict = Verdict(passed=False, reason=f"finish gate verifier failed: {exc}")
+        record(
+            StepRecord(
+                step_index=next(indices),
+                state_summary=final_state.summary,
+                ax_revision=final_state.ax_revision,
+                plan_instruction="final verification (finish gate)",
+                verdict_passed=final_verdict.passed,
+                verdict_reason=final_verdict.reason or "; ".join(final_verdict.evidence),
+            )
+        )
+        if final_verdict.passed:
+            return Outcome.SUCCESS, None, steps_taken, run_cost
+        return (
+            Outcome.FAILURE,
+            FailureLabel(
+                FailureCategory.VERIFICATION_GAP,
+                note=f"finish gate refused completion: {final_verdict.reason}",
+            ),
+            steps_taken,
+            run_cost,
+        )
+
+    def _plan(self, task: Task, state: StateView) -> tuple[Plan | None, FailureLabel | None]:
+        """Decompose ``task``; return (plan, None) or (None, failure label)."""
+        try:
+            plan = self._planner.decompose(task, state)
+        except PlanError as exc:
+            return None, FailureLabel(FailureCategory.PLANNING_ERROR, note=str(exc))
+        except Exception as exc:
+            return None, FailureLabel(FailureCategory.MODEL_FAILURE, note=f"planner failed: {exc}")
+        if not plan.steps:
+            return None, FailureLabel(
+                FailureCategory.PLANNING_ERROR,
+                note="planner returned a plan with no steps",
+            )
+        return plan, None
