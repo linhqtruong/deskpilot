@@ -19,7 +19,9 @@ each of its points is discharged:
    item record, embedded in the ``model_id`` written into every
    sealed trace header, and re-verified before every item — a digest
    change mid-campaign stops the campaign, because a different digest
-   is a different instrument.
+   is a different instrument. A host that cannot be read at all is
+   weather, not drift: the segment stops cleanly with the campaign
+   state preserved for a later resume.
 3. **Per-item checkpointing.** Every item writes its sealed trace,
    its meter file and its checker evaluation record the moment it
    finishes; ``state.json`` lists each item's status and is rewritten
@@ -620,6 +622,12 @@ def run_campaign(
     first item and re-verified before every later one. Completed
     and not-run items are skipped on resume. The campaign summary
     is recomputed from the artefacts before returning.
+
+    An unreachable model host — at resume time or mid-campaign —
+    stops the segment cleanly with the state preserved (the M1→M2
+    path has dropped for whole windows before, under load; that is
+    weather, not drift). Only a digest *change* on a reachable host
+    is a hard stop: that is a different instrument.
     """
     if not manifest_verify(MANIFEST_PATH):
         raise RuntimeError(
@@ -629,9 +637,19 @@ def run_campaign(
         )
     manifest = build_manifest()
     tasks_sha256 = str(manifest["tasks_sha256"])
-    digest = digest_fetcher()
     out_root.mkdir(parents=True, exist_ok=True)
     state = _load_state(out_root)
+    try:
+        digest = digest_fetcher()
+    except RuntimeError as exc:
+        if state is None:
+            raise
+        print(
+            f"model host unreachable ({exc}); the recorded campaign is left "
+            "untouched for a later resume"
+        )
+        summarize_campaign(out_root)
+        return state
     if state is None:
         header = _campaign_header(tasks_sha256, digest)
         state = {"campaign": header, "items": {}}
@@ -661,8 +679,19 @@ def run_campaign(
         entry = items.get(task.task_id)
         if entry is not None and entry["status"] in (STATUS_COMPLETED, STATUS_NOT_RUN):
             continue
-        # The digest pin is re-verified before every item.
-        if digest_fetcher() != digest:
+        # The digest pin is re-verified before every item. A host
+        # that cannot be read at all is weather (segment stop); a
+        # host serving a different digest is drift (hard stop).
+        try:
+            current_digest = digest_fetcher()
+        except RuntimeError as exc:
+            print(
+                f"stopping the segment before {task.task_id}: the model host "
+                f"became unreachable ({exc}); the campaign resumes from its "
+                "state file"
+            )
+            break
+        if current_digest != digest:
             raise RuntimeError(
                 f"digest pin drift detected before {task.task_id}: the host no "
                 "longer serves the pinned digest; campaign stopped with its "

@@ -193,3 +193,50 @@ def test_campaign_transport_attempts_are_never_scored(tmp_path: Path) -> None:
     assert summary["census"]["model_failure_attempts"] == 2
     incomplete_ids = {entry["task_id"] for entry in summary["incomplete"]}
     assert "note-save-basic" in incomplete_ids
+
+
+class _FlakyDigest:
+    """A digest fetcher that answers, then loses the host on a chosen call."""
+
+    def __init__(self, fail_on_call: int) -> None:
+        self.calls = 0
+        self.fail_on_call = fail_on_call
+
+    def __call__(self) -> str:
+        self.calls += 1
+        if self.calls >= self.fail_on_call:
+            raise RuntimeError(
+                "cannot read http://192.168.68.65:11434/api/tags to pin the model: "
+                "<urlopen error [Errno 65] No route to host>"
+            )
+        return "testdigest"
+
+
+def test_campaign_stops_cleanly_when_the_host_becomes_unreachable(tmp_path: Path) -> None:
+    selected = tuple(
+        task for task in SUITE if task.task_id in ("note-save-basic", "note-append-save")
+    )
+    state = run_campaign(
+        tmp_path,
+        selected,
+        provider_factory=_fake_factory,
+        digest_fetcher=_FlakyDigest(fail_on_call=2),
+    )
+    items = state["items"]  # type: ignore[assignment]
+    assert items == {}
+    assert (tmp_path / "summary.json").exists()
+
+
+def test_campaign_completes_an_item_then_stops_on_outage(tmp_path: Path) -> None:
+    selected = tuple(
+        task for task in SUITE if task.task_id in ("note-save-basic", "note-append-save")
+    )
+    state = run_campaign(
+        tmp_path,
+        selected,
+        provider_factory=_fake_factory,
+        digest_fetcher=_FlakyDigest(fail_on_call=3),
+    )
+    items = state["items"]  # type: ignore[assignment]
+    assert items["note-save-basic"]["status"] == "completed"
+    assert "note-append-save" not in items
