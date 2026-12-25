@@ -193,3 +193,68 @@ an installed location and supply the project root explicitly —
 which is a build decision for the owner, not a measurement
 tweak. The /Applications copy remains in place,
 signature-valid, as the test fixture.
+
+**Stage 2.8 — the launcher asks first, from anywhere; the
+/Applications test, for real (Dec 25, 2026).** The launcher
+was fixed so location no longer gates the request
+(`tools/launcher.c`): the `AXIsProcessTrustedWithOptions`
+call and its `stage:"launcher"` log line now happen *first*,
+unconditionally, before any setup that can fail. The project
+root — needed only to find the interpreter — is resolved
+afterwards, in order: `DESKPILOT_PROJECT_ROOT` when set;
+`Contents/Resources/project_root.txt` inside the bundle
+(written by `tools/build_app.sh` at build time), which is how
+an installed copy finds its project without living inside a
+dev folder; and the legacy five-component derivation as a
+last resort. If none resolves, the launcher exits 126 —
+after the request and the log line, never before.
+
+The resolution order was exercised live, beyond the two main
+launches: with `DESKPILOT_PROJECT_ROOT=/tmp` the
+/Applications launcher stopped at `/tmp/.venv/bin/python`
+(exit 127), proving the environment beats the bundle config;
+a scratch bundle in the legacy `<root>/app/` shape with its
+`project_root.txt` removed resolved its scratch root by the
+legacy derivation (exit 127 at the missing interpreter),
+proving the fallback still works. Both probes logged their
+launcher request first, as designed.
+
+Method for the main test: rebuilt (`make app`; gates green —
+67 tests, ruff clean, mypy strict clean), the /Applications
+copy refreshed from the new build and re-verified
+(`codesign --verify --deep --strict`), and
+`tccutil reset Accessibility com.linhtruong.deskpilot`
+re-run before each launch ("Successfully reset Accessibility
+approval status for com.linhtruong.deskpilot", exit 0). Both
+bundles were launched via `open` and observed for ~26 s.
+
+Measured results:
+
+- *Project-folder bundle:* launcher line `trusted: false`,
+  `elapsed_ms: 15.8`; host line `trusted: false`,
+  `elapsed_ms: 160.3`. Processes alive at +3 s and +12 s
+  (the host's designed 20 s untrusted dwell), gone by +26 s.
+  No TCC row afterwards.
+- */Applications bundle:* launcher line `trusted: false`,
+  `elapsed_ms: 20.6`; host line `trusted: false`,
+  `elapsed_ms: 160.8`. The launcher demonstrably ran from
+  `/Applications/DeskPilot.app/Contents/MacOS/DeskPilot`,
+  resolved the project root from its bundled
+  `project_root.txt`, and spawned the host. Same dwell
+  pattern, gone by +26 s. No TCC row afterwards.
+
+**Conclusion: the install-location hypothesis is now
+genuinely closed.** Running from /Applications — the
+location the pane's own text points at, and where the
+grant-holding CuaDriver.app lives — changes nothing: the
+request is answered `False` in ~20 ms, no dialog presents
+(a presented prompt would hold the call open), and no TCC
+record is created. Combined with everything ruled out in
+Stages 2.5–2.7, the refusal on this machine is not about
+who asks, from where, or from which folder. The remaining
+untested candidates stand as listed in Stage 2.6: the
+ad-hoc signature (Developer ID is the documented upgrade
+path), macOS 27's prompt-registration behavior for an app
+with no prior TCC footprint, and the Apple-private
+`check-by-audit-token` entitlement an ad-hoc build cannot
+hold. The next move remains the owner's call.

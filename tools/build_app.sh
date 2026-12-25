@@ -30,6 +30,12 @@ mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 cp "$PROJECT_ROOT/app/Info.plist" "$CONTENTS/Info.plist"
 printf 'APPL????' > "$CONTENTS/PkgInfo"
 
+# Tell the bundle where its project lives. The launcher reads
+# Contents/Resources/project_root.txt at launch, so an installed
+# copy (e.g. in /Applications) finds the project without having
+# to live inside a dev folder.
+printf '%s\n' "$PROJECT_ROOT" > "$CONTENTS/Resources/project_root.txt"
+
 xcrun clang -O2 -Wall -Wextra -Werror \
     -framework ApplicationServices -framework CoreFoundation \
     -o "$CONTENTS/MacOS/DeskPilot" \
