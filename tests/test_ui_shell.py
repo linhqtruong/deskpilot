@@ -165,6 +165,11 @@ def test_probe_ollama_reports_unreachable_without_raising() -> None:
 def test_settings_lines_carry_the_live_status(tmp_path: Path) -> None:
     shell = _shell(tmp_path)
     joined = "\n".join(shell.settings_lines)
-    assert "Access: Not granted" in joined
-    assert "Provider: fake-1 @ fake-host" in joined
-    assert "U4" in joined
+    # The U4 surface: provider/model, posture, data, permissions.
+    assert "Status: reachable — fake probe: reachable" in joined
+    assert "Approvals: irreversible + external" in joined
+    assert "No telemetry" in joined
+    assert "Not granted — no prompt available" in joined
+    assert "ad-hoc signed" in joined
+    assert shell.settings.permissions.state == "not_granted_no_prompt"
+    assert shell.run_section.posture_line == shell.settings.posture_line

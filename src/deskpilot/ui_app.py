@@ -20,8 +20,13 @@ never a silent substitution). U3 — the needs-attention cards: the
 window binds the UI approver (``deskpilot.ui_approver``) to every
 run, and a pending card appears in the Run view with Approve once /
 Deny (Deny takes the initial focus; an unanswered card denies by
-default at the approver's window). The settings surface is U4;
-live desktop mode (U5) stays unbuilt.
+default at the approver's window). U4 — the Settings surface
+(``deskpilot.ui_settings``): provider/model with digest, posture,
+the data statement, and the permissions panel with Re-check and
+Open System Settings, plus a provider-endpoint field whose Apply
+re-probes and re-derives the shell (an unreachable choice disables
+Run with its reason and is never substituted). Live desktop mode
+(U5) stays unbuilt.
 
 AppKit values are treated as Any at the boundary, like the other
 platform modules (see the mypy overrides in pyproject.toml).
@@ -192,6 +197,8 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
     approve_button: Any
     deny_button: Any
     card_sequence_shown: int
+    settings_text: Any
+    provider_field: Any
 
     def initWithShell_selected_(self, shell: ShellState, selected: Any) -> Any:
         """Create the delegate over a built shell state."""
@@ -320,6 +327,37 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         if self.controller is not None:
             self.controller.stop()
             self.poll_run()
+
+    # -- settings (U4) --------------------------------------------------------
+
+    def _refresh_settings(self) -> None:
+        """Re-render the Settings text from the current shell."""
+        self.settings_text.setString_("\n".join(self.shell.settings_lines))
+
+    def recheckClicked_(self, sender: Any) -> None:
+        """Re-check: re-measure the grant and re-derive the shell."""
+        self.shell = self.shell.recheck_settings()
+        self._refresh_settings()
+
+    def openAccessibilityClicked_(self, sender: Any) -> None:
+        """Open System Settings → Accessibility (verify the absence)."""
+        url = AppKit.NSURL.URLWithString_(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        )
+        AppKit.NSWorkspace.sharedWorkspace().openURL_(url)
+
+    def applyProviderClicked_(self, sender: Any) -> None:
+        """Apply the provider endpoint: probe it, re-derive the shell.
+
+        The chosen endpoint stands even when unreachable — Run
+        disables with the probe's reason; nothing is substituted.
+        """
+        base = str(self.provider_field.stringValue()).strip()
+        if not base:
+            return
+        self.shell = self.shell.with_provider(base, self.shell.model)
+        self._refresh_settings()
+        self.poll_run()
 
     # -- history table ------------------------------------------------------
 
@@ -509,9 +547,38 @@ class _WindowDelegate(AppKit.NSObject):  # type: ignore[misc]  # NSObject is Any
         return view
 
     def _build_settings(self, bounds: Any) -> Any:
-        """The Settings section: the live status lines (U1 scope)."""
+        """The Settings section: the U4 surface, its buttons, provider field."""
         view = AppKit.NSView.alloc().initWithFrame_(bounds)
-        view.addSubview_(_text_view("\n".join(self.shell.settings_lines), frame=bounds))
+        width = bounds.size.width
+        height = bounds.size.height
+
+        text_frame = AppKit.NSMakeRect(0, 64, width, height - 64)
+        text_scroll = _text_view("\n".join(self.shell.settings_lines), frame=text_frame)
+        self.settings_text = text_scroll.documentView()
+        view.addSubview_(text_scroll)
+
+        recheck = AppKit.NSButton.alloc().initWithFrame_(AppKit.NSMakeRect(12, 34, 190, 26))
+        recheck.setTitle_("Re-check")
+        recheck.setTarget_(self)
+        recheck.setAction_("recheckClicked:")
+        view.addSubview_(recheck)
+
+        open_settings = AppKit.NSButton.alloc().initWithFrame_(AppKit.NSMakeRect(210, 34, 300, 26))
+        open_settings.setTitle_("Open System Settings → Accessibility")
+        open_settings.setTarget_(self)
+        open_settings.setAction_("openAccessibilityClicked:")
+        view.addSubview_(open_settings)
+
+        field = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(12, 4, 380, 24))
+        field.setStringValue_(self.shell.provider_base)
+        view.addSubview_(field)
+        self.provider_field = field
+
+        apply_button = AppKit.NSButton.alloc().initWithFrame_(AppKit.NSMakeRect(400, 4, 190, 26))
+        apply_button.setTitle_("Apply provider")
+        apply_button.setTarget_(self)
+        apply_button.setAction_("applyProviderClicked:")
+        view.addSubview_(apply_button)
         return view
 
 

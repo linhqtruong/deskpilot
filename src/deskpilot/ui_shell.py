@@ -13,9 +13,13 @@ Phase scope (docs/ui/BUILD_PLAN.md): History is complete (U1);
 the Run section's idle state enables Run exactly when the provider
 probe answers — an unreachable provider disables it with the reason
 inline (DESIGN §12), and the live task view itself is
-:mod:`deskpilot.ui_run` (U2). Settings carries the live status
-lines until U4 builds the settings surface. No state here claims
-a capability those phases have not built.
+:mod:`deskpilot.ui_run` (U2). Settings is the U4 surface
+(:mod:`deskpilot.ui_settings`): provider/model with the host's
+digest, safety posture, the data statement, and the permissions
+panel driven by the host status log — including Re-check and
+provider switching, both of which re-derive this state rather than
+editing it. No state here claims a capability those phases have
+not built.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from deskpilot import app_host
 from deskpilot.replay import format_trace
 from deskpilot.trace import load_trace
 from deskpilot.trace_bridge import HistoryEntry, HistoryIndex, export_run
+from deskpilot.ui_settings import SettingsState, build_settings, recheck_permissions
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -56,6 +61,7 @@ class ProviderStatus:
     reachable: bool
     label: str
     detail: str
+    model_digest: str | None = None
 
 
 def probe_ollama(
@@ -81,7 +87,12 @@ def probe_ollama(
             detail=f"Ollama at {host} did not answer ({exc}). Runs need "
             "a model: check the host, or switch provider in Settings.",
         )
-    names = [item.get("name") for item in payload.get("models", []) if isinstance(item, dict)]
+    models = [item for item in payload.get("models", []) if isinstance(item, dict)]
+    names = [item.get("name") for item in models]
+    digest: str | None = None
+    for item in models:
+        if item.get("name") == model and isinstance(item.get("digest"), str):
+            digest = str(item["digest"])
     if model in names:
         detail = f"Ollama at {host} answers; {model} is installed."
     else:
@@ -90,6 +101,7 @@ def probe_ollama(
         reachable=True,
         label=f"Provider: {model} @ {host}",
         detail=detail,
+        model_digest=digest,
     )
 
 
@@ -149,13 +161,17 @@ class ShellState:
         project_root: Path,
         sidebar: SidebarStatus,
         history: HistoryIndex,
-        posture_line: str = "",
+        settings: SettingsState,
+        provider_base: str = DEFAULT_PROVIDER_BASE,
+        model: str = DEFAULT_MODEL,
     ) -> None:
         """Assemble the shell from its derived parts."""
         self._project_root = project_root
         self._sidebar = sidebar
         self._history = history
-        self._posture_line = posture_line
+        self._settings = settings
+        self._provider_base = provider_base
+        self._model = model
 
     @property
     def project_root(self) -> Path:
@@ -171,6 +187,21 @@ class ShellState:
     def history(self) -> HistoryIndex:
         """The History index the window lists."""
         return self._history
+
+    @property
+    def settings(self) -> SettingsState:
+        """The Settings surface's state (U4)."""
+        return self._settings
+
+    @property
+    def provider_base(self) -> str:
+        """The provider endpoint the shell's probe measured."""
+        return self._provider_base
+
+    @property
+    def model(self) -> str:
+        """The model the shell's probe measured."""
+        return self._model
 
     @property
     def sections(self) -> tuple[str, ...]:
@@ -190,7 +221,7 @@ class ShellState:
             run_enabled=provider.reachable,
             run_disabled_reason=None if provider.reachable else provider.detail,
             recent=self._history.entries[:3],
-            posture_line=self._posture_line,
+            posture_line=self._settings.posture_line,
         )
 
     @property
@@ -200,13 +231,77 @@ class ShellState:
 
     @property
     def settings_lines(self) -> tuple[str, ...]:
-        """The Settings section's U1 content: the live status lines."""
-        return (
-            "Settings — provider, safety posture and permissions — is built in UI phase U4.",
-            self._sidebar.access_label,
-            self._sidebar.access_detail,
-            self._sidebar.provider.label,
-            self._sidebar.provider.detail,
+        """The Settings section's content: the U4 surface's lines."""
+        return self._settings.lines
+
+    def with_provider(
+        self,
+        base: str,
+        model: str,
+        *,
+        probe: Callable[[str, str], ProviderStatus] = probe_ollama,
+    ) -> ShellState:
+        """A new shell probed against a user-chosen provider endpoint.
+
+        Switching provider means probing the new endpoint — the
+        result may be unreachable, in which case Run disables with
+        the reason (DESIGN §12). The chosen endpoint is kept either
+        way: an unreachable provider is never silently replaced by
+        another one.
+        """
+        provider = probe(base, model)
+        sidebar = SidebarStatus(
+            access_label=self._sidebar.access_label,
+            access_detail=self._sidebar.access_detail,
+            provider=provider,
+        )
+        settings = build_settings(
+            project_root=self._project_root,
+            provider=provider,
+            provider_base=base,
+            model=model,
+            access_trusted=self._sidebar.access_label == "Access: Granted",
+            access_detail=self._sidebar.access_detail,
+        )
+        return ShellState(
+            project_root=self._project_root,
+            sidebar=sidebar,
+            history=self._history,
+            settings=settings,
+            provider_base=base,
+            model=model,
+        )
+
+    def recheck_settings(self, recheck: Callable[[], bool] | None = None) -> ShellState:
+        """A new shell whose permissions panel was freshly measured.
+
+        The Re-check button's action: the host's trust request runs
+        again (``deskpilot.ui_settings.recheck_permissions``) and
+        the panel — and the sidebar's Access line — are re-derived
+        from the fresh status line.
+        """
+        panel = recheck_permissions(recheck)
+        granted = panel.state == "granted"
+        sidebar = SidebarStatus(
+            access_label="Access: Granted" if granted else "Access: Not granted",
+            access_detail=panel.detail,
+            provider=self._sidebar.provider,
+        )
+        settings = build_settings(
+            project_root=self._project_root,
+            provider=self._sidebar.provider,
+            provider_base=self._provider_base,
+            model=self._model,
+            access_trusted=granted,
+            access_detail=panel.detail,
+        )
+        return ShellState(
+            project_root=self._project_root,
+            sidebar=sidebar,
+            history=self._history,
+            settings=settings,
+            provider_base=self._provider_base,
+            model=self._model,
         )
 
     def select(self, entry: HistoryEntry) -> RunDetailState:
@@ -276,7 +371,6 @@ def build_shell(
     access_trusted: bool | None = None,
     probe: Callable[[], ProviderStatus] | None = None,
     history_roots: Sequence[Path] | None = None,
-    posture_line: str = DEFAULT_POSTURE_LINE,
 ) -> ShellState:
     """Derive the shell state for ``project_root``.
 
@@ -301,11 +395,19 @@ def build_shell(
         provider=provider,
     )
     roots = history_roots or (project_root / "evals" / "results",)
+    settings = build_settings(
+        project_root=project_root,
+        provider=provider,
+        provider_base=DEFAULT_PROVIDER_BASE,
+        model=DEFAULT_MODEL,
+        access_trusted=trusted,
+        access_detail=access_detail,
+    )
     return ShellState(
         project_root=project_root,
         sidebar=sidebar,
         history=HistoryIndex.scan(roots),
-        posture_line=posture_line,
+        settings=settings,
     )
 
 

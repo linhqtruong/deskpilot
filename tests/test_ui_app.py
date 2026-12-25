@@ -12,7 +12,9 @@ import json
 from pathlib import Path
 
 import AppKit
+import pytest
 
+from deskpilot import app_host
 from deskpilot.providers.base import ModelCapabilities
 from deskpilot.providers.fake import FakeProvider
 from deskpilot.trace_bridge import HistoryEntry
@@ -177,3 +179,47 @@ def test_run_view_approval_card_approve_once(tmp_path: Path) -> None:
     assert not bool(delegate.approve_button.isEnabled())
     assert not bool(delegate.deny_button.isEnabled())
     assert controller.feed_differences() == ()
+
+
+def test_settings_view_renders_the_permissions_reality(tmp_path: Path) -> None:
+    delegate = _delegate()
+    content = AppKit.NSView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 900, 720))
+    delegate.build_into(content)
+    text = str(delegate.settings_text.string())
+    assert "Not granted — no prompt available" in text
+    assert "ad-hoc signed" in text
+    assert "nothing to switch on in System Settings" in text
+    assert "No telemetry" in text
+    assert "Digest:" in text
+    assert str(delegate.provider_field.stringValue()) == "http://192.168.68.65:11434"
+
+
+def test_settings_apply_provider_unreachable_disables_run(tmp_path: Path) -> None:
+    delegate = _delegate()
+    content = AppKit.NSView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 900, 720))
+    delegate.build_into(content)
+    delegate.provider_field.setStringValue_("http://127.0.0.1:1")
+    delegate.applyProviderClicked_(None)
+    # The unreachable choice stands; Run disables with the reason.
+    assert delegate.shell.provider_base == "http://127.0.0.1:1"
+    assert delegate.shell.run_section.run_enabled is False
+    reason = delegate.shell.run_section.run_disabled_reason
+    assert reason is not None and "did not answer" in reason
+    assert "unreachable" in str(delegate.settings_text.string())
+
+
+def test_settings_recheck_remeasures_the_grant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(app_host.LOG_DIR_ENV, str(tmp_path))
+    delegate = _delegate()
+    content = AppKit.NSView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 900, 720))
+    delegate.build_into(content)
+    delegate.recheckClicked_(None)
+    # The re-check ran the host's own request (this test process is
+    # unbundled, so the measured answer is the not-granted reality)
+    # and recorded a fresh status line in the redirected log.
+    lines = (tmp_path / "host_status.jsonl").read_text(encoding="utf-8").splitlines()
+    assert lines, "re-check must record a fresh host status line"
+    assert delegate.shell.settings.permissions.state == "not_granted_no_prompt"
+    assert "Not granted — no prompt available" in str(delegate.settings_text.string())
