@@ -1,7 +1,7 @@
 VENV := .venv
 PY := $(VENV)/bin/python
 
-.PHONY: setup test lint typecheck smoke
+.PHONY: setup test lint typecheck smoke suite-proof
 
 setup:
 	python3.12 -m venv $(VENV)
@@ -20,6 +20,10 @@ typecheck:
 smoke:
 	$(PY) -m evals.harness --out evals/results/smoke
 	$(PY) -m evals.summarize evals/results/smoke
+
+suite-proof:
+	$(PY) -m evals.tasks.oracle --out evals/results/stage4a-oracle-proof --proof-json evals/tasks/oracle_proof.json
+	$(PY) -m evals.tasks.manifest --verify evals/tasks/manifest.json
 .PHONY: app
 app:
 	bash tools/build_app.sh

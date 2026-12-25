@@ -56,9 +56,13 @@ A desktop automation AI agent (computer-use agent) built as:
       finish gate; risk-gated HITL approvals; no-progress detection before
       retry). Implemented in Stage 2 (perception + executor) and Stage 3
       (the agent loop), Dec 25, 2026.
-- [ ] Eval design: real desktop workflow task suite, MAST labeling, intervention
+- [x] Eval design: real desktop workflow task suite, MAST labeling, intervention
       arms — mirroring the Paper 01/02 QA chain so the paper writes from
-      exports only.
+      exports only. DONE Stage 4a (Dec 25, 2026): the frozen 40-task
+      suite lives in evals/tasks/ (six families, MAST failure hooks per
+      task, checker oracle proof 120/120 with false-success rate
+      0.000, hashed manifest, campaign protocol in evals/tasks/README.md).
+      Intervention arms remain Stage 5.
 
 ## Sequencing
 
