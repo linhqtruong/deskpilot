@@ -258,3 +258,82 @@ path), macOS 27's prompt-registration behavior for an app
 with no prior TCC footprint, and the Apple-private
 `check-by-audit-token` entitlement an ad-hoc build cannot
 hold. The next move remains the owner's call.
+
+**Stage 2.9 — the four settling diagnostics (Dec 25, 2026).**
+External audits (Copilot + Gemini) converged on a pre-prompt
+eligibility rejection, leading hypothesis: the ad-hoc identity.
+Four checks settled the points both auditors flagged as
+unverified:
+
+1. **Control queries — the CuaDriver contrast is TRUE.**
+   System TCC DB (`/Library/Application
+   Support/com.apple.TCC/TCC.db`, read with `sqlite3
+   -readonly`, no sudo needed) holds **19** Accessibility
+   rows. `com.trycua.driver` is among them:
+   `kTCCServiceAccessibility | com.trycua.driver | client_type
+   0 | auth_value 2 (allowed) | auth_reason 4` — and it also
+   holds `kTCCServiceScreenCapture` at 2/4.
+   `com.linhtruong.deskpilot` has **no row in any service**.
+   The per-user TCC DB does not exist on this macOS 27.3
+   build: `~/Library/Application Support/com.apple.TCC/` is
+   absent (checked as the user and under `sudo -n`; Spotlight
+   finds only the system DB). Accessibility rows live in the
+   system DB here.
+2. **No MDM, no profiles.** `profiles list` (user): "There
+   are no configuration profiles installed for user 'vision'".
+   `sudo -n profiles list` (system domain): none. `sudo -n
+   profiles show -type enrollment`: "Device Enrollment
+   configuration: (null)". `profiles status -type enrollment`:
+   "Enrolled via DEP: No / MDM enrollment: No". The
+   profile-suppression theory is dead.
+3. **The decision log gives the REASON.** Fresh project-folder
+   launch (Dec 25, 03:19:12 MST; launcher pid 4441, host pid
+   4443), `/usr/bin/log show` on tccd, msgID 4441.1. The
+   REQUEST_MSG carries `preflight=true`. The chain, verbatim
+   in substance: the `check-by-audit-token` entitlement remark
+   (logged as an Error) → `SecStaticCodeCheckValidity() static
+   code … : anchor apple; status: -67050` → `For
+   com.linhtruong.deskpilot: matches platform requirements:
+   No` → `promptingPolicyForIdentity: … promptPolicy = 0;
+   isApplePlatformBinary = 0` → `Service
+   kTCCServiceAccessibility does not allow prompting;
+   returning Unknown` → `AUTHREQ_RESULT: … authValue=1,
+   authReason=5` → REPLY_MSG with `preflight_unknown=true`.
+   The host's request (msgID 4443.1) ends identically
+   (authValue=1, authReason=5). So the refusal is a preflight
+   **Unknown**: with promptPolicy 0 the service never prompts
+   and never writes a row — which is why the app reads False
+   in ~15 ms and leaves no footprint.
+4. **The minimal diagnostic app fails identically.** AXDiag
+   (scratch build in `~/deskpilot-diag/`, bundle id
+   `com.linhtruong.axdiag`): a from-scratch Cocoa app — real
+   window, frontmost activation, ~60 s designed lifetime —
+   ad-hoc signed exactly as DeskPilot is
+   (`codesign --force --deep --sign - --identifier …`),
+   copied to /Applications, launched via `open` (Dec 25,
+   03:20:50 MST, pid 4599). Result line: `trusted: false,
+   elapsed_ms: 3.1`; process alive at +10 s; no prompt; **no
+   TCC row afterwards** (Accessibility count still 19). Its
+   tccd chain (msgID 4599.3) is line-for-line the same:
+   `anchor apple; status: -67050`, `matches platform
+   requirements: No`, `promptPolicy = 0`, `Service
+   kTCCServiceAccessibility does not allow prompting;
+   returning Unknown`, `authValue=1, authReason=5`. It exited
+   on its own at ~60 s as designed. (The /Applications AXDiag
+   copy remains as a fixture alongside DeskPilot's.)
+
+**Verdict (decision tree, second branch):** the gate is not
+DeskPilot's bundle, launcher, install location, or process
+shape — a minimal known-good windowed, frontmost app from
+/Applications with an ad-hoc identity hits the identical
+pre-prompt rejection, with the identical reason chain in
+tccd's log. What tccd evaluates and rejects is the identity
+itself: the static-code check it records (`anchor apple`,
+status -67050) is one an ad-hoc signature cannot pass, after
+which promptPolicy is 0 and the Accessibility service answers
+preflight Unknown without prompting or recording. The
+decisive remaining test is a **Developer ID-signed build** —
+the one untested change that alters the identity tccd
+evaluates, and the documented upgrade path from Stage 2.5.
+That step is the owner's decision; the investigation stops
+here, with the mechanism named from tccd's own log.
