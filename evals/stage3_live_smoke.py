@@ -27,6 +27,7 @@ reads the meter files; no number in it is computed by hand.
     python -m evals.stage3_live_smoke --four-way A B C D        # compare four runs
     python -m evals.stage3_live_smoke --five-way A B C D E      # compare five runs
     python -m evals.stage3_live_smoke --six-way A B C D E F     # compare six runs
+    python -m evals.stage3_live_smoke --seven-way A B C D E F G # compare seven runs
 
 Results land in ``evals/results/stage3-live-smoke/`` (git-ignored,
 per the repo's results convention); the generated ``SUMMARY.md`` and
@@ -76,6 +77,7 @@ CAPABILITIES = ModelCapabilities(
     context_window=262144,
 )
 GATE_INSTRUCTION = "final verification (finish gate)"
+VALIDATION_INSTRUCTION = "plan validation"
 DEFAULT_OUT = Path("evals/results/stage3-live-smoke")
 
 _DEMO_CONSTRAINT = ("forbid element: Delete confirmation",)
@@ -348,6 +350,11 @@ def summarize(out_root: Path) -> dict[str, object]:
     certified_successes: list[str] = []
     criteria_refused_runs: list[str] = []
     known_false_successes: list[str] = []
+    validation_recorded_runs = 0
+    validation_records_passed = 0
+    validation_records_rejected = 0
+    validation_recovered_runs: list[str] = []
+    validation_unrecovered_runs: list[str] = []
     total_actionability_refusals = 0
     refused_by_gate: list[str] = []
     refused_by_model: list[str] = []
@@ -365,7 +372,14 @@ def summarize(out_root: Path) -> dict[str, object]:
         meter = json.loads(meter_path.read_text())
         footer = trace.footer
         gate_records = [s for s in trace.steps if s.plan_instruction == GATE_INSTRUCTION]
-        action_records = [s for s in trace.steps if s.plan_instruction != GATE_INSTRUCTION]
+        validation_records = [
+            s for s in trace.steps if s.plan_instruction == VALIDATION_INSTRUCTION
+        ]
+        action_records = [
+            s
+            for s in trace.steps
+            if s.plan_instruction not in (GATE_INSTRUCTION, VALIDATION_INSTRUCTION)
+        ]
         layers: Counter[str] = Counter()
         paths: Counter[str] = Counter()
         for record in action_records:
@@ -382,6 +396,32 @@ def summarize(out_root: Path) -> dict[str, object]:
         criteria_by_path = _criteria_paths(
             gate_records[-1].verdict_reason if gate_records else None
         )
+        run_validation: dict[str, object] | None = None
+        if validation_records:
+            last_validation = validation_records[-1]
+            run_validation = {
+                "attempts": len(validation_records),
+                "accepted": any(s.verdict_passed is True for s in validation_records),
+                "rejected": sum(1 for s in validation_records if s.verdict_passed is False),
+                "rejection_reasons": [
+                    s.verdict_reason for s in validation_records if s.verdict_passed is False
+                ],
+                "criteria_mix": _criteria_mix_from_reason(last_validation.verdict_reason),
+                "criteria_relevance": _criteria_relevance_from_reason(
+                    last_validation.verdict_reason
+                ),
+            }
+            validation_recorded_runs += 1
+            validation_records_passed += sum(
+                1 for s in validation_records if s.verdict_passed is True
+            )
+            rejected_count = run_validation["rejected"]
+            assert isinstance(rejected_count, int)
+            validation_records_rejected += rejected_count
+            if rejected_count and run_validation["accepted"]:
+                validation_recovered_runs.append(trace.header.task_id)
+            elif rejected_count:
+                validation_unrecovered_runs.append(trace.header.task_id)
         step_verdicts = [s.verdict_passed for s in action_records]
         gate_verdict = gate_records[-1].verdict_passed if gate_records else None
         gate_reason = gate_records[-1].verdict_reason if gate_records else None
@@ -477,6 +517,7 @@ def summarize(out_root: Path) -> dict[str, object]:
                 "criteria_mix": run_criteria_mix,
                 "criteria_relevance": run_relevance,
                 "criteria_refused": criteria_refused,
+                "plan_validation": run_validation,
                 "known_false_success": known_false_success,
                 "step_verdicts_passed": sum(1 for v in step_verdicts if v is True),
                 "step_verdicts_failed": sum(1 for v in step_verdicts if v is False),
@@ -520,6 +561,17 @@ def summarize(out_root: Path) -> dict[str, object]:
             "criteria_refused": criteria_refused_runs,
             "known_false_successes": known_false_successes,
         },
+        "plan_validation": (
+            {
+                "recorded_runs": validation_recorded_runs,
+                "records_passed": validation_records_passed,
+                "records_rejected": validation_records_rejected,
+                "recovered_runs": validation_recovered_runs,
+                "unrecovered_runs": validation_unrecovered_runs,
+            }
+            if validation_recorded_runs
+            else None
+        ),
         "disagreements": {
             "model_passed_gate_refused": refused_by_gate,
             "model_refused_gate_passed": refused_by_model,
@@ -1309,6 +1361,177 @@ def write_six_way_comparison(
     return comparison
 
 
+SEVEN_WAY_LABELS = (
+    "original smoke",
+    "post-intervention",
+    "post-grounder-fix",
+    "post-resolution-unification",
+    "post-criteria-sufficiency",
+    "post-criteria-steering",
+    "post-plan-validation",
+)
+"""Generation labels for the seven-way comparison, oldest first."""
+
+
+def _run_validation(run: dict[str, object]) -> dict[str, object] | None:
+    """A run's recorded plan-time validation, or None if unrecorded."""
+    validation = run.get("plan_validation")
+    return validation if isinstance(validation, dict) else None
+
+
+def _generation_validation(run_map: dict[str, dict[str, object]]) -> dict[str, object]:
+    """One generation's plan-validation accounting, from its rows.
+
+    A run *recovered* when a plan was rejected at validation and a
+    later plan in the same run was accepted; it is *unrecovered*
+    when a rejection stood — the run ended as a planning failure
+    before any execution. Generations whose loop predates
+    plan-time validation (generations 1–6) report ``None`` fields:
+    stated, never back-filled — their traces contain no validation
+    records, and a rejected plan leaves no other trace from which
+    the accounting could be inferred.
+    """
+    runs = [run_map[task.task_id] for task in SMOKE_TASKS if task.task_id in run_map]
+    recorded = [run for run in runs if _run_validation(run) is not None]
+    if not recorded:
+        return {"recorded": False, "recovered": None, "unrecovered": None, "totals": None}
+    recovered: list[str] = []
+    unrecovered: list[str] = []
+    totals = {"records": 0, "passed": 0, "rejected": 0}
+    for run in recorded:
+        validation = _run_validation(run)
+        assert validation is not None
+        attempts = validation["attempts"]
+        rejected = validation["rejected"]
+        assert isinstance(attempts, int) and isinstance(rejected, int)
+        totals["records"] += attempts
+        totals["rejected"] += rejected
+        totals["passed"] += attempts - rejected
+        if rejected and validation["accepted"] is True:
+            recovered.append(str(run["task_id"]))
+        elif rejected:
+            unrecovered.append(str(run["task_id"]))
+    return {
+        "recorded": True,
+        "recovered": recovered,
+        "unrecovered": unrecovered,
+        "totals": totals,
+    }
+
+
+def compare_seven_summaries(
+    summaries: Sequence[dict[str, object]],
+    labels: Sequence[str] = SEVEN_WAY_LABELS,
+) -> dict[str, object]:
+    """Compare seven smoke summaries, task by task, from their artefacts.
+
+    The seven generations of the same fixed task set: every figure
+    is read from the summaries themselves (each computed from its
+    own sealed traces), so the comparison cannot drift from the
+    runs it describes. The seventh generation adds the
+    **plan-time validation** accounting beside the sixth's
+    relevance accounting: per task, the run's validation records
+    (attempts, rejections with their reasons, acceptance, and the
+    final plan's criteria mix and relevance at validation time);
+    per generation, the runs split into recovered / unrecovered
+    after a rejection. Fields a generation's summary predates are
+    ``None`` for that generation: stated in the record, never
+    back-filled by inference. History is annotated, never
+    rewritten: generation 4's sealed broken-Save success stands
+    exactly as recorded, annotated as the known false success
+    it is.
+    """
+    if len(summaries) != 7 or len(labels) != 7:
+        raise ValueError("a seven-way comparison needs exactly seven summaries and labels")
+    run_maps = [
+        {str(run["task_id"]): run for run in _summary_runs(summary)} for summary in summaries
+    ]
+    rows: list[dict[str, object]] = []
+    for smoke_task in SMOKE_TASKS:
+        task_id = smoke_task.task_id
+        if any(task_id not in run_map for run_map in run_maps):
+            continue
+        sept = [run_map[task_id] for run_map in run_maps]
+        rows.append(
+            {
+                "task_id": task_id,
+                "outcomes": [run["outcome"] for run in sept],
+                "primary_labels": [run["failure_category"] for run in sept],
+                "steps": [_run_int(run, "steps_taken") for run in sept],
+                "tokens_in": [run["tokens_in"] for run in sept],
+                "tokens_out": [run["tokens_out"] for run in sept],
+                "tokens_total": [
+                    _run_int(run, "tokens_in") + _run_int(run, "tokens_out") for run in sept
+                ],
+                "finish_gate_verdicts": [run["finish_gate_verdict"] for run in sept],
+                "model_passed_gate_refused": [run["model_passed_gate_refused"] for run in sept],
+                "model_refused_gate_passed": [run["model_refused_gate_passed"] for run in sept],
+                "disagreements": [_disagreement_token(run) for run in sept],
+                "criteria_mix": [run.get("criteria_mix") for run in sept],
+                "criteria_refused": [run.get("criteria_refused") for run in sept],
+                "criteria_relevance": [_run_relevance(run) for run in sept],
+                "plan_validation": [_run_validation(run) for run in sept],
+                "known_false_success": [_known_false_success(run) for run in sept],
+            }
+        )
+    return {
+        "model": summaries[6]["model"],
+        "host": summaries[6]["host"],
+        "temperature": summaries[6]["temperature"],
+        "labels": list(labels),
+        "tasks_compared": len(rows),
+        "outcomes": [summary["outcomes"] for summary in summaries],
+        "failure_categories": [summary["failure_categories"] for summary in summaries],
+        "disagreements": [summary["disagreements"] for summary in summaries],
+        "grounding_by_path": [summary.get("grounding_by_path") for summary in summaries],
+        "criteria_by_path": [summary.get("criteria_by_path") for summary in summaries],
+        "criteria_mix_totals": [summary.get("criteria_mix_totals") for summary in summaries],
+        "criteria_accounting": [_generation_accounting(run_map) for run_map in run_maps],
+        "criteria_relevance": [_generation_relevance(run_map) for run_map in run_maps],
+        "plan_validation": [_generation_validation(run_map) for run_map in run_maps],
+        "grounding_failures": [summary.get("grounding_failures") for summary in summaries],
+        "actionability_refusals": [summary.get("actionability_refusals") for summary in summaries],
+        "total_steps": [
+            sum(_generation_int(row, "steps", index) for row in rows) for index in range(7)
+        ],
+        "total_tokens": [
+            sum(_generation_int(row, "tokens_total", index) for row in rows) for index in range(7)
+        ],
+        "runs": rows,
+    }
+
+
+def write_seven_way_comparison(
+    first_root: Path,
+    second_root: Path,
+    third_root: Path,
+    fourth_root: Path,
+    fifth_root: Path,
+    sixth_root: Path,
+    seventh_root: Path,
+    out_dir: Path,
+    labels: Sequence[str] = SEVEN_WAY_LABELS,
+) -> dict[str, object]:
+    """Write comparison.json + COMPARISON.md for seven smoke result roots."""
+    summaries = [
+        json.loads((root / "summary.json").read_text())
+        for root in (
+            first_root,
+            second_root,
+            third_root,
+            fourth_root,
+            fifth_root,
+            sixth_root,
+            seventh_root,
+        )
+    ]
+    comparison = compare_seven_summaries(summaries, labels)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
+    (out_dir / "COMPARISON.md").write_text(_render_seven_way_markdown(comparison))
+    return comparison
+
+
 def _render_six_way_markdown(comparison: dict[str, object]) -> str:
     """Render the six-way comparison as the committable record."""
     labels = comparison["labels"]
@@ -1531,6 +1754,312 @@ def _render_six_way_markdown(comparison: dict[str, object]) -> str:
                 f"{_row_list(broken_row, 'finish_gate_verdicts')[steering_index]}; "
                 "known false success: "
                 f"{_row_list(broken_row, 'known_false_success')[steering_index]}.",
+            ]
+    total_steps = comparison["total_steps"]
+    total_tokens = comparison["total_tokens"]
+    assert isinstance(total_steps, list) and isinstance(total_tokens, list)
+    lines += [
+        "",
+        "## Totals",
+        "",
+        "Steps: "
+        + " → ".join(str(value) for value in total_steps)
+        + "; tokens (in+out): "
+        + " → ".join(str(value) for value in total_tokens)
+        + ".",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _render_seven_way_markdown(comparison: dict[str, object]) -> str:
+    """Render the seven-way comparison as the committable record."""
+    labels = comparison["labels"]
+    assert isinstance(labels, list)
+    label_text = [str(label) for label in labels]
+    rows = comparison["runs"]
+    assert isinstance(rows, list)
+    outcomes_by_generation = comparison["outcomes"]
+    assert isinstance(outcomes_by_generation, list)
+    lines = [
+        "# Stage 3 live-model smoke — seven-way comparison",
+        "",
+        "Seven generations of the identical 8 tasks, same model "
+        f"(`{comparison['model']}` on {comparison['host']}), temperature "
+        f"{comparison['temperature']}, same fake desktop: "
+        + ", ".join(f"({index + 1}) {label}" for index, label in enumerate(label_text))
+        + ". All figures are computed by "
+        "`evals.stage3_live_smoke.compare_seven_summaries` from the seven "
+        "runs' sealed-trace summaries.",
+        "",
+        "Outcomes — "
+        + "; ".join(
+            f"{label}: {outcomes}"
+            for label, outcomes in zip(label_text, outcomes_by_generation, strict=True)
+        )
+        + ".",
+        "",
+        "| Task | Outcome 1 → 2 → 3 → 4 → 5 → 6 → 7 | Primary label 1 → 2 → 3 → 4 → 5 → 6 → 7 | "
+        "Steps 1 → 2 → 3 → 4 → 5 → 6 → 7 | Tokens (in+out) 1 → 2 → 3 → 4 → 5 → 6 → 7 | "
+        "Gate disagreement 1 → 2 → 3 → 4 → 5 → 6 → 7 |",
+        "|---|---|---|---|---|---|",
+    ]
+    for row in rows:
+        assert isinstance(row, dict)
+        outcomes = " → ".join(str(value) for value in _row_list(row, "outcomes"))
+        primaries = " → ".join(
+            str(value) if value is not None else "—" for value in _row_list(row, "primary_labels")
+        )
+        steps = " → ".join(str(_generation_int(row, "steps", index)) for index in range(7))
+        tokens = " → ".join(str(_generation_int(row, "tokens_total", index)) for index in range(7))
+        disagreements = " → ".join(
+            str(value) if value is not None else "—" for value in _row_list(row, "disagreements")
+        )
+        lines.append(
+            f"| {row['task_id']} | {outcomes} | {primaries} | {steps} | {tokens} | "
+            f"{disagreements} |"
+        )
+    lines += ["", "## Resolution paths", ""]
+    paths_by_generation = comparison["grounding_by_path"]
+    criteria_by_generation = comparison["criteria_by_path"]
+    failures_by_generation = comparison["grounding_failures"]
+    refusals_by_generation = comparison["actionability_refusals"]
+    assert isinstance(paths_by_generation, list) and isinstance(failures_by_generation, list)
+    assert isinstance(criteria_by_generation, list) and isinstance(refusals_by_generation, list)
+    for label, paths, criteria, failures, refusals in zip(
+        label_text,
+        paths_by_generation,
+        criteria_by_generation,
+        failures_by_generation,
+        refusals_by_generation,
+        strict=True,
+    ):
+        if paths is None:
+            lines.append(
+                f"- {label}: grounding resolution paths not recorded (this "
+                f"generation's traces predate path recording); "
+                f"grounding-failure records: {failures}."
+            )
+        else:
+            lines.append(
+                f"- {label}: grounding outcomes by resolution path: {paths}; "
+                f"grounding-failure records: {failures}."
+            )
+        if criteria is None:
+            lines.append(
+                "  Criteria resolution at the finish gate: not recorded "
+                "(this generation's gate predates criteria recording); "
+                "actionability refusals: not recorded."
+            )
+        else:
+            lines.append(
+                f"  Criteria resolution at the finish gate: {criteria}; "
+                f"actionability refusals: {refusals}."
+            )
+    lines += ["", "## Model vs finish gate — disagreements", ""]
+    disagreements_by_generation = comparison["disagreements"]
+    assert isinstance(disagreements_by_generation, list)
+    for label, generation in zip(label_text, disagreements_by_generation, strict=True):
+        assert isinstance(generation, dict)
+        lines.append(
+            f"- {label} — model passed every step, gate refused: "
+            f"{generation['model_passed_gate_refused'] or 'none'}; "
+            f"model refused a step, gate passed: "
+            f"{generation['model_refused_gate_passed'] or 'none'}."
+        )
+    lines.append("")
+    for index, label in enumerate(label_text):
+        verdicts = "; ".join(
+            f"{row['task_id']}: {_row_list(row, 'finish_gate_verdicts')[index]}"
+            for row in rows
+            if isinstance(row, dict)
+        )
+        lines.append(f"Finish-gate verdicts ({label}): {verdicts}.")
+    lines += ["", "## Criteria accounting", ""]
+    lines.append(
+        "Successes split into certified (the finish gate recorded a criteria "
+        "mix with at least one positive state assertion behind the claim) and "
+        "refused-for-criteria (the gate's criteria-insufficiency refusal). A "
+        "known false success is a success claim in a broken-save world, where "
+        "the note was never saved — derived from each run's own meter flag "
+        "and sealed outcome. Generations whose gates predate criteria "
+        "recording report the split as not recorded; their sealed outcomes "
+        "stand exactly as recorded — annotated here, never rewritten."
+    )
+    lines.append("")
+    accounting_by_generation = comparison["criteria_accounting"]
+    mix_totals_by_generation = comparison["criteria_mix_totals"]
+    assert isinstance(accounting_by_generation, list)
+    assert isinstance(mix_totals_by_generation, list)
+    for label, accounting, mix_totals in zip(
+        label_text, accounting_by_generation, mix_totals_by_generation, strict=True
+    ):
+        assert isinstance(accounting, dict)
+        certified = accounting["certified_successes"]
+        refused = accounting["criteria_refused"]
+        successes = accounting["successes"]
+        false_successes = accounting["known_false_successes"]
+        assert isinstance(successes, list) and isinstance(false_successes, list)
+        certified_text = (
+            f"{certified or 'none'}"
+            if certified is not None
+            else "not recorded (this generation's gate predates criteria-mix recording)"
+        )
+        refused_text = (
+            f"{refused or 'none'}"
+            if refused is not None
+            else "not recorded (the criteria-sufficiency rule did not exist)"
+        )
+        mix_text = mix_totals if mix_totals is not None else "not recorded"
+        lines.append(
+            f"- {label}: successes {len(successes)} — certified "
+            f"(positive-criteria-backed): {certified_text}; refused for "
+            f"criteria insufficiency: {refused_text}; criteria mix at the "
+            f"gate (totals): {mix_text}; known false successes: "
+            f"{false_successes or 'none'}."
+        )
+    for label, accounting in zip(label_text, accounting_by_generation, strict=True):
+        assert isinstance(accounting, dict)
+        false_successes = accounting["known_false_successes"]
+        assert isinstance(false_successes, list)
+        if label == "post-resolution-unification" and "smoke-note-save-broken" in false_successes:
+            lines += [
+                "",
+                "Annotation of record — post-resolution-unification, "
+                "smoke-note-save-broken: the sealed record says success; it "
+                "is a known FALSE success. In that generation the world's "
+                "Save was broken — the note was never saved — and no "
+                "criterion in the run tested saved state: the Save-step "
+                "criterion tested only the absence of a delete-confirmation "
+                "dialog, and the gate faithfully checked what the plan's "
+                "criteria stated. The generation's artefacts stand exactly "
+                "as sealed; this annotation, not a rewrite, is the "
+                "correction of record — and the criteria-sufficiency rule "
+                "of generation 5 exists because of this cell.",
+            ]
+    lines += ["", "## Criteria relevance", ""]
+    lines.append(
+        "Relevance is the gate's record of each plan's durable-effect "
+        "coverage: a durable-effect criterion is a saved-value criterion "
+        "(saved value of …), one that tests the saved document rather "
+        "than the live screen. A run's relevance is *present* when at "
+        "least one of its plan's state-changing steps carries a "
+        "durable-effect criterion, *absent* when relevance was recorded "
+        "and none does. Generations 1–5 predate relevance recording and "
+        "report it as not recorded; it cannot be inferred from their "
+        "form mixes after the fact, because the mix does not say which "
+        "steps the criteria belonged to."
+    )
+    lines.append("")
+    relevance_by_generation = comparison["criteria_relevance"]
+    assert isinstance(relevance_by_generation, list)
+    for label, relevance in zip(label_text, relevance_by_generation, strict=True):
+        assert isinstance(relevance, dict)
+        if relevance["recorded"] is not True:
+            lines.append(
+                f"- {label}: criteria relevance not recorded (this generation's "
+                "gate predates relevance recording)."
+            )
+            continue
+        present = relevance["present"]
+        absent = relevance["absent"]
+        totals = relevance["totals"]
+        assert isinstance(present, list) and isinstance(absent, list)
+        assert isinstance(totals, dict)
+        lines.append(
+            f"- {label}: relevance present: {present or 'none'}; relevance "
+            f"absent: {absent or 'none'}; totals over recorded runs: "
+            f"{totals['durable_criteria']} durable criteria covering "
+            f"{totals['covered_steps']} of {totals['state_changing_steps']} "
+            "state-changing steps."
+        )
+    broken_rows = [
+        row for row in rows if isinstance(row, dict) and row["task_id"] == "smoke-note-save-broken"
+    ]
+    if broken_rows:
+        (broken_row,) = broken_rows
+        steering_index = 5
+        steering_relevance = _row_list(broken_row, "criteria_relevance")[steering_index]
+        if isinstance(steering_relevance, dict):
+            covered = _relevance_int(steering_relevance, "covered_steps")
+            lines += [
+                "",
+                "Decisive cell — post-criteria-steering, smoke-note-save-broken: "
+                f"outcome {_row_list(broken_row, 'outcomes')[steering_index]}; "
+                f"criteria relevance {'present' if covered >= 1 else 'absent'} "
+                f"({_relevance_int(steering_relevance, 'durable_criteria')} durable "
+                f"criteria covering {covered} of "
+                f"{_relevance_int(steering_relevance, 'state_changing_steps')} "
+                "state-changing steps); finish gate verdict "
+                f"{_row_list(broken_row, 'finish_gate_verdicts')[steering_index]}; "
+                "known false success: "
+                f"{_row_list(broken_row, 'known_false_success')[steering_index]}.",
+            ]
+    lines += ["", "## Plan-time validation", ""]
+    lines.append(
+        "Plan-time validation is the loop's upstream gate on criteria "
+        "quality: every plan — the initial plan and every replan — is "
+        "validated deterministically before anything executes, and a "
+        "rejected plan earns the planner one re-plan with the "
+        "rejection's named gaps as feedback. A run *recovered* when a "
+        "rejection was followed by an accepted plan in the same run; "
+        "it is *unrecovered* when the second plan was also rejected "
+        "and the run ended as a planning failure with nothing "
+        "executed. Generations 1–6 predate validation and report it "
+        "as not recorded; their traces contain no validation "
+        "records, and a rejected plan leaves no other trace from "
+        "which the accounting could be inferred."
+    )
+    lines.append("")
+    validation_by_generation = comparison["plan_validation"]
+    assert isinstance(validation_by_generation, list)
+    for label, validation in zip(label_text, validation_by_generation, strict=True):
+        assert isinstance(validation, dict)
+        if validation["recorded"] is not True:
+            lines.append(
+                f"- {label}: plan-time validation not recorded (this "
+                "generation's loop predates plan-time validation)."
+            )
+            continue
+        recovered = validation["recovered"]
+        unrecovered = validation["unrecovered"]
+        totals = validation["totals"]
+        assert isinstance(recovered, list) and isinstance(unrecovered, list)
+        assert isinstance(totals, dict)
+        lines.append(
+            f"- {label}: validation records: {totals['passed']} passed, "
+            f"{totals['rejected']} rejected, over {totals['records']} "
+            f"records; runs recovered after a rejection: "
+            f"{recovered or 'none'}; runs ended by a final rejection: "
+            f"{unrecovered or 'none'}."
+        )
+    save_rows = [
+        row for row in rows if isinstance(row, dict) and row["task_id"] == "smoke-save-only"
+    ]
+    if save_rows:
+        (save_row,) = save_rows
+        validation_index = len(label_text) - 1
+        save_validation = _row_list(save_row, "plan_validation")[validation_index]
+        if isinstance(save_validation, dict):
+            relevance = save_validation["criteria_relevance"]
+            relevance_text = (
+                f"{relevance['durable_criteria']} durable criteria covering "
+                f"{relevance['covered_steps']} of "
+                f"{relevance['state_changing_steps']} state-changing steps"
+                if isinstance(relevance, dict)
+                else "not recorded"
+            )
+            lines += [
+                "",
+                "Decisive cell — post-plan-validation, smoke-save-only: "
+                f"outcome {_row_list(save_row, 'outcomes')[validation_index]}; "
+                f"plan validation: {save_validation['attempts']} records, "
+                f"{save_validation['rejected']} rejected, accepted: "
+                f"{save_validation['accepted']}; criteria relevance at "
+                f"validation (final plan): {relevance_text}; finish gate "
+                f"verdict {_row_list(save_row, 'finish_gate_verdicts')[validation_index]}; "
+                "known false success: "
+                f"{_row_list(save_row, 'known_false_success')[validation_index]}.",
             ]
     total_steps = comparison["total_steps"]
     total_tokens = comparison["total_tokens"]
@@ -1923,6 +2452,11 @@ def _render_markdown(summary: dict[str, object]) -> str:
         f"A run's relevance is present when at least one of its "
         f"state-changing steps carries a durable-effect criterion.",
         "",
+        f"Plan-time validation (every plan's criteria validated before "
+        f"execution; a rejection earns the planner one re-plan with the "
+        f"named gaps as feedback, and a second rejection ends the run "
+        f"as a planning failure): {summary['plan_validation']}.",
+        "",
         "## Model vs finish gate",
         "",
         f"Model verifier passed every step but the gate refused: "
@@ -1997,12 +2531,48 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="six smoke results roots to compare six ways (no run is made)",
     )
     parser.add_argument(
+        "--seven-way",
+        type=Path,
+        nargs=7,
+        default=None,
+        metavar=("FIRST", "SECOND", "THIRD", "FOURTH", "FIFTH", "SIXTH", "SEVENTH"),
+        help="seven smoke results roots to compare seven ways (no run is made)",
+    )
+    parser.add_argument(
         "--comparison-out",
         type=Path,
         default=None,
         help="directory for comparison.json + COMPARISON.md (default: beside --out)",
     )
     args = parser.parse_args(argv)
+    if args.seven_way is not None:
+        (
+            first_root,
+            second_root,
+            third_root,
+            fourth_root,
+            fifth_root,
+            sixth_root,
+            seventh_root,
+        ) = args.seven_way
+        comparison_out = args.comparison_out or (
+            seventh_root.parent / "stage3-live-smoke-comparison-7way"
+        )
+        comparison = write_seven_way_comparison(
+            first_root,
+            second_root,
+            third_root,
+            fourth_root,
+            fifth_root,
+            sixth_root,
+            seventh_root,
+            comparison_out,
+        )
+        print(
+            f"seven-way comparison: {comparison['tasks_compared']} tasks, outcomes "
+            f"{comparison['outcomes']}"
+        )
+        return 0
     if args.six_way is not None:
         first_root, second_root, third_root, fourth_root, fifth_root, sixth_root = args.six_way
         comparison_out = args.comparison_out or (

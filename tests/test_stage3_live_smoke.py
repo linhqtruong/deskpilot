@@ -22,12 +22,14 @@ from evals.stage3_live_smoke import (
     SMOKE_TASKS,
     compare_five_summaries,
     compare_four_summaries,
+    compare_seven_summaries,
     compare_six_summaries,
     compare_summaries,
     compare_three_summaries,
     run_smoke,
     summarize,
     write_five_way_comparison,
+    write_seven_way_comparison,
     write_six_way_comparison,
 )
 
@@ -335,19 +337,39 @@ def _absence_only_factory() -> MeteredProvider:
     return MeteredProvider(inner)
 
 
-def test_live_smoke_refuses_an_absence_only_plan_at_the_gate(tmp_path: Path):
+def test_live_smoke_rejects_an_absence_only_plan_at_plan_validation(tmp_path: Path):
     out = tmp_path / "smoke"
     run_smoke(out, [_task("smoke-note-save")], provider_factory=_absence_only_factory)
     summary = summarize(out)
-    # The work was done and the (stub) step verifier passed it; the
-    # deterministic gate refused certification on criteria form.
+    # The transport rewrites every plan's criteria absence-only, so
+    # plan-time validation rejects the first plan and the re-plan
+    # alike: the run ends as a planning failure before any
+    # execution, and the finish gate is never reached — the
+    # generation-5 gate refusal this shape used to earn downstream
+    # is now an upstream rejection, recorded in the trace.
     assert summary["outcomes"] == {"failure": 1}
-    assert summary["failure_categories"] == {"verification_gap": 1}
+    assert summary["failure_categories"] == {"planning_error": 1}
     run = summary["runs"][0]  # type: ignore[index]
-    assert run["criteria_mix"] == {"positive": 0, "absence": 2, "uncheckable": 0}
-    assert run["criteria_refused"] is True
+    assert run["steps_taken"] == 0
+    assert run["criteria_mix"] is None  # the gate never sat
+    assert run["criteria_refused"] is False
+    validation = run["plan_validation"]  # type: ignore[index]
+    assert validation["attempts"] == 2
+    assert validation["accepted"] is False
+    assert validation["rejected"] == 2
+    assert "no durable-effect criterion" in validation["rejection_reasons"][0]
+    assert validation["criteria_mix"] == {"positive": 0, "absence": 2, "uncheckable": 0}
+    assert validation["criteria_relevance"] == {
+        "durable_criteria": 0,
+        "state_changing_steps": 2,
+        "covered_steps": 0,
+    }
+    totals = summary["plan_validation"]  # type: ignore[index]
+    assert totals["records_rejected"] == 2
+    assert totals["recovered_runs"] == []
+    assert totals["unrecovered_runs"] == ["smoke-note-save"]
     accounting = summary["criteria_accounting"]  # type: ignore[index]
-    assert accounting["criteria_refused"] == ["smoke-note-save"]
+    assert accounting["criteria_refused"] == []
     assert accounting["certified_successes"] == []
 
 
@@ -638,3 +660,141 @@ def test_compare_six_summaries_reports_relevance_accounting(tmp_path: Path):
     assert "outcome failure" in record
     assert "criteria relevance present" in record
     assert "Annotation of record — post-resolution-unification, smoke-note-save-broken" in record
+
+
+def test_compare_seven_summaries_reports_plan_validation_accounting(tmp_path: Path):
+    broken = "smoke-note-save-broken"
+    save_only = "smoke-save-only"
+
+    def _gens(task_id: str, **seventh_overrides):
+        rows = [
+            _summary_row(task_id=task_id, broken_save=task_id == broken),
+            _summary_row(
+                task_id=task_id, failure_category="grounding_error", broken_save=task_id == broken
+            ),
+            _summary_row(
+                task_id=task_id,
+                failure_category="verification_gap",
+                steps_taken=2,
+                finish_gate_verdict=False,
+                model_passed_gate_refused=True,
+                broken_save=task_id == broken,
+            ),
+            _summary_row(
+                task_id=task_id,
+                outcome="success",
+                failure_category=None,
+                steps_taken=2,
+                finish_gate_verdict=True,
+                broken_save=task_id == broken,
+            ),
+            _summary_row(
+                task_id=task_id,
+                failure_category="verification_gap",
+                steps_taken=2,
+                finish_gate_verdict=False,
+                broken_save=task_id == broken,
+                criteria_mix={"positive": 0, "absence": 1, "uncheckable": 0},
+                criteria_refused=True,
+            ),
+            _summary_row(
+                task_id=task_id,
+                failure_category="verification_gap",
+                steps_taken=2,
+                finish_gate_verdict=False,
+                model_passed_gate_refused=True,
+                broken_save=task_id == broken,
+                criteria_mix={"positive": 2, "absence": 0, "uncheckable": 0},
+                criteria_refused=False,
+                criteria_relevance={
+                    "durable_criteria": 1,
+                    "state_changing_steps": 2,
+                    "covered_steps": 1,
+                },
+            ),
+            _summary_row(task_id=task_id, broken_save=task_id == broken, **seventh_overrides),
+        ]
+        return [_summary([row]) for row in rows]
+
+    broken_gens = _gens(
+        broken,
+        failure_category="verification_gap",
+        steps_taken=2,
+        finish_gate_verdict=False,
+        model_passed_gate_refused=True,
+        criteria_mix={"positive": 2, "absence": 0, "uncheckable": 0},
+        criteria_refused=False,
+        criteria_relevance={
+            "durable_criteria": 1,
+            "state_changing_steps": 2,
+            "covered_steps": 1,
+        },
+        plan_validation={
+            "attempts": 1,
+            "accepted": True,
+            "rejected": 0,
+            "rejection_reasons": [],
+            "criteria_mix": {"positive": 2, "absence": 0, "uncheckable": 0},
+            "criteria_relevance": {
+                "durable_criteria": 1,
+                "state_changing_steps": 2,
+                "covered_steps": 1,
+            },
+        },
+    )
+    save_gens = _gens(
+        save_only,
+        failure_category="planning_error",
+        steps_taken=0,
+        plan_validation={
+            "attempts": 2,
+            "accepted": False,
+            "rejected": 2,
+            "rejection_reasons": ["step 0 carries no durable-effect criterion"],
+            "criteria_mix": {"positive": 0, "absence": 1, "uncheckable": 0},
+            "criteria_relevance": {
+                "durable_criteria": 0,
+                "state_changing_steps": 1,
+                "covered_steps": 0,
+            },
+        },
+    )
+    summaries = [
+        _summary([b["runs"][0], s["runs"][0]]) for b, s in zip(broken_gens, save_gens, strict=True)
+    ]
+    comparison = compare_seven_summaries(summaries)
+    assert comparison["tasks_compared"] == 2
+    # Validation is recorded only where the generation's loop
+    # recorded it; the first six report not-recorded, never an
+    # inference from the traces that predate it.
+    validation = comparison["plan_validation"]
+    assert validation[5] == {
+        "recorded": False,
+        "recovered": None,
+        "unrecovered": None,
+        "totals": None,
+    }
+    assert validation[6]["recorded"] is True
+    assert validation[6]["recovered"] == []
+    assert validation[6]["unrecovered"] == [save_only]
+    assert validation[6]["totals"] == {"records": 3, "passed": 1, "rejected": 2}
+    (save_row,) = [row for row in comparison["runs"] if row["task_id"] == save_only]
+    assert save_row["outcomes"][6] == "failure"
+    assert save_row["primary_labels"][6] == "planning_error"
+    assert save_row["plan_validation"][6]["accepted"] is False
+    assert save_row["plan_validation"][5] is None
+    # The written record carries the validation section and the
+    # save-only decisive cell.
+    roots = []
+    for index, summary in enumerate(summaries):
+        root = tmp_path / f"gen{index + 1}"
+        root.mkdir()
+        (root / "summary.json").write_text(json.dumps(summary))
+        roots.append(root)
+    out_dir = tmp_path / "comparison-7way"
+    write_seven_way_comparison(*roots, out_dir)
+    record = (out_dir / "COMPARISON.md").read_text()
+    assert "## Plan-time validation" in record
+    assert "Decisive cell — post-plan-validation, smoke-save-only" in record
+    assert "outcome failure" in record
+    assert "2 rejected, accepted: False" in record

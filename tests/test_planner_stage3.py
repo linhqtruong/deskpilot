@@ -163,3 +163,24 @@ def test_model_planner_prompt_steers_criteria_at_the_durable_effect():
     assert "editor is not a saved note" in system.content
     assert "may accompany a" in system.content
     assert "it may never be the only criterion a" in system.content
+
+
+def test_scripted_planner_records_feedback_without_changing_its_plan():
+    plan = Plan(steps=(PlanStep(index=0, instruction="only step"),))
+    planner = ScriptedPlanner(plan)
+    assert planner.decompose(TASK, STATE) is plan
+    assert planner.decompose(TASK, STATE, feedback="step 0 lacks a criterion") is plan
+    assert planner.calls == [(TASK, STATE), (TASK, STATE)]
+    assert planner.feedbacks == [None, "step 0 lacks a criterion"]
+
+
+def test_model_planner_carries_validation_feedback_into_the_replan_request():
+    provider = FakeProvider(CAPS, replies=[_plan_json(), _plan_json()])
+    planner = ModelPlanner(provider)
+    planner.decompose(TASK, STATE)
+    planner.decompose(TASK, STATE, feedback="step 0 carries no durable-effect criterion")
+    first, second = provider.calls
+    assert "Plan feedback:" not in first[1].content
+    assert "Plan feedback:" in second[1].content
+    assert "step 0 carries no durable-effect criterion" in second[1].content
+    assert "fixes every named gap" in second[1].content

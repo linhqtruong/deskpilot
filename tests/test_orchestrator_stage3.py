@@ -88,7 +88,9 @@ def test_loop_runs_a_task_to_verified_success(tmp_path):
     assert trace.footer is not None
     assert trace.footer.outcome is Outcome.SUCCESS
     verdicts = [step.verdict_passed for step in trace.steps]
-    assert verdicts == [True, True, True]  # two steps + the finish gate
+    # The plan-validation record, the two steps, and the finish gate.
+    assert verdicts == [True, True, True, True]
+    assert trace.steps[0].plan_instruction == "plan validation"
     # The ledger artefact sits beside the trace, facts included.
     ledger = ConstraintLedger.load(tmp_path / "ledger.json")
     assert any("step 0 verified" in fact for fact in ledger.facts)
@@ -219,32 +221,81 @@ def _plan_with_criteria(criteria) -> Plan:
     )
 
 
-def test_finish_gate_refuses_an_absence_only_plan(tmp_path):
-    # Every criterion of the plan is an absence assertion, and it
-    # holds: the step executes and its verdict passes. The gate
-    # must still refuse certification — absence-only criteria can
-    # all hold in a world where the task's effect never happened,
-    # which is exactly generation 4's broken-Save false success.
-    # The refusal is unambiguous: failure, verification_gap, the
-    # criteria gap named, the mix recorded in the gate record.
+def test_plan_validation_rejects_an_absence_only_plan_before_execution(tmp_path):
+    # Every criterion of the plan is an absence assertion. Until
+    # this stage the plan executed and the finish gate refused
+    # certification (generation 5's rule, which still stands
+    # downstream as the same floor at certification); plan-time
+    # validation now rejects the plan before anything executes —
+    # twice, because the scripted planner returns the same plan to
+    # the feedback re-plan. The rejection is unambiguous: failure,
+    # planning_error, the gap naming the step and the missing
+    # durable-effect criterion, and the world untouched.
     world = build_world(broken_save=False)
-    orchestrator, _approver = _loop(
-        world,
-        tmp_path,
-        planner=ScriptedPlanner(_plan_with_criteria(("element absent: Delete confirmation",))),
-    )
+    planner = ScriptedPlanner(_plan_with_criteria(("element absent: Delete confirmation",)))
+    orchestrator, _approver = _loop(world, tmp_path, planner=planner)
     result = orchestrator.run(_task())
     assert result.outcome is Outcome.FAILURE
     assert result.failure is not None
-    assert result.failure.category is FailureCategory.VERIFICATION_GAP
-    assert "criteria insufficiency" in result.failure.note
-    # The refusal is at certification, not execution: the step ran.
-    assert len(world.value_sets) == 1
+    assert result.failure.category is FailureCategory.PLANNING_ERROR
+    assert "plan rejected at plan-time criteria validation" in result.failure.note
+    assert "no durable-effect criterion" in result.failure.note
+    # Nothing executed on an uncertifiable plan, ever.
+    assert world.performed == []
+    assert world.value_sets == []
+    assert result.steps_taken == 0
+    # The rejection reason reached the planner as feedback on the
+    # one re-plan the rejection earns.
+    assert planner.feedbacks[0] is None
+    assert planner.feedbacks[1] is not None
+    assert "step 0" in planner.feedbacks[1]
     trace = load_trace(Path(result.trace_path))
-    gate_record = trace.steps[-1]
-    assert gate_record.plan_instruction == "final verification (finish gate)"
-    assert gate_record.verdict_passed is False
-    assert "criteria mix: positive=0, absence=1, uncheckable=0" in gate_record.verdict_reason
+    validation_records = [s for s in trace.steps if s.plan_instruction == "plan validation"]
+    assert len(validation_records) == 2
+    assert all(s.verdict_passed is False for s in validation_records)
+    assert "criteria mix: positive=0, absence=1, uncheckable=0" in (
+        validation_records[0].verdict_reason
+    )
+    # The run never reached the finish gate.
+    assert all(s.plan_instruction != "final verification (finish gate)" for s in trace.steps)
+
+
+class _FeedbackPlanner:
+    """A planner that fixes its criteria when the loop feeds back a rejection.
+
+    First attempt: an absence-only plan (the save-only shape).
+    Second attempt — which only happens if the loop delivers the
+    validation feedback — the same step with a positive criterion.
+    Records every feedback it receives.
+    """
+
+    def __init__(self) -> None:
+        self.feedbacks: list[str | None] = []
+
+    def decompose(self, task, state, *, feedback=None):  # noqa: ANN001, ANN202
+        self.feedbacks.append(feedback)
+        if feedback is None:
+            return _plan_with_criteria(("element absent: Delete confirmation",))
+        return _plan_with_criteria((f"value of Note body is {NOTE_TEXT}",))
+
+
+def test_plan_validation_replan_with_feedback_recovers(tmp_path):
+    # The feedback path, exercised end to end: the first plan is
+    # rejected at validation, the rejection reason is fed back,
+    # the re-plan's criteria validate, and the run executes and
+    # certifies — with both validation records in the trace.
+    world = build_world(broken_save=False)
+    planner = _FeedbackPlanner()
+    orchestrator, _approver = _loop(world, tmp_path, planner=planner)
+    result = orchestrator.run(_task())
+    assert result.outcome is Outcome.SUCCESS
+    assert planner.feedbacks[0] is None
+    assert planner.feedbacks[1] is not None
+    assert "no durable-effect criterion" in planner.feedbacks[1]
+    assert len(world.value_sets) == 1  # the recovered plan executed
+    trace = load_trace(Path(result.trace_path))
+    validation_records = [s for s in trace.steps if s.plan_instruction == "plan validation"]
+    assert [s.verdict_passed for s in validation_records] == [False, True]
 
 
 def test_finish_gate_certifies_a_plan_with_a_positive_criterion(tmp_path):
@@ -281,10 +332,13 @@ class _PassEverything:
         return Verdict(passed=True, reason="stub pass")
 
 
-def test_finish_gate_refuses_a_plan_with_no_criteria(tmp_path):
+def test_plan_validation_rejects_a_plan_with_no_criteria(tmp_path):
     # A plan carrying no criteria at all, behind a step verifier
-    # that passes everything: the gate refuses on sufficiency
-    # before its own verifier is consulted.
+    # that passes everything: plan-time validation rejects it
+    # before execution — the sufficiency floor the finish gate
+    # enforced at certification in generation 5, enforced here
+    # upstream, so the pass-everything verifier is never consulted
+    # and the world is never touched.
     world = build_world(broken_save=False)
     orchestrator, _approver = _loop(
         world,
@@ -296,8 +350,11 @@ def test_finish_gate_refuses_a_plan_with_no_criteria(tmp_path):
     result = orchestrator.run(_task())
     assert result.outcome is Outcome.FAILURE
     assert result.failure is not None
-    assert result.failure.category is FailureCategory.VERIFICATION_GAP
-    assert "no success criteria at all" in result.failure.note
+    assert result.failure.category is FailureCategory.PLANNING_ERROR
+    assert "plan rejected at plan-time criteria validation" in result.failure.note
+    assert "no positive state assertion" in result.failure.note
+    assert world.performed == []
+    assert world.value_sets == []
 
 
 def test_gate_denial_dispatches_nothing_and_labels_the_failure(tmp_path):
@@ -310,7 +367,13 @@ def test_gate_denial_dispatches_nothing_and_labels_the_failure(tmp_path):
             PlanStep(
                 index=0,
                 instruction="delete the note permanently",
-                success_criteria=("element absent: Note body",),
+                # The documented delete-task contract: the absence
+                # criterion rides with a positive assertion about a
+                # task-referent state (the button that did the work
+                # is still there) — an absence alone no longer gets
+                # a plan past validation, and this test's subject is
+                # the safety gate, not criteria form.
+                success_criteria=("element absent: Note body", "element exists: Delete note"),
                 target="the Delete note button",
                 action=ActionKind.AX_ACTION,
                 text="AXPress",

@@ -24,6 +24,12 @@ Two implementations land with the agent loop in Stage 3:
 - :class:`ScriptedPlanner` returns a fixed plan (or a plan computed
   from the task by a callable): the deterministic planner of tests,
   demos and eval fixtures.
+
+The loop validates every plan's criteria before execution
+(plan-time criteria validation, :mod:`deskpilot.verifier`) and, on
+rejection, asks once more with the rejection's named gaps as the
+``feedback`` argument — the planner interface's one feedback
+channel, and the only way a rejection teaches the next plan.
 """
 
 from __future__ import annotations
@@ -43,12 +49,21 @@ if TYPE_CHECKING:
 class Planner(Protocol):
     """Decomposes tasks into steps, each with success criteria."""
 
-    def decompose(self, task: Task, state: StateView) -> Plan:
+    def decompose(self, task: Task, state: StateView, *, feedback: str | None = None) -> Plan:
         """Break ``task`` into an ordered plan judged against ``state``.
 
         Every step in the returned plan carries the success criteria
         the verifier will later check, so "done" is defined before the
         first action is taken — never negotiated afterwards.
+
+        ``feedback`` carries the reason a previous plan for this
+        task was rejected before execution — the plan-time criteria
+        validation's named gaps (see
+        :func:`deskpilot.verifier.validate_plan_criteria`) — when
+        the loop asks for a re-plan. It is the loop's one feedback
+        channel into planning: the rejection reason, verbatim, so
+        the new plan can fix the named defect rather than guess at
+        it. ``None`` on a first attempt.
         """
         ...
 
@@ -69,10 +84,20 @@ class ScriptedPlanner:
         """Script the planner with a plan or a plan-making callable."""
         self._plan = plan
         self.calls: list[tuple[Task, StateView]] = []
+        self.feedbacks: list[str | None] = []
 
-    def decompose(self, task: Task, state: StateView) -> Plan:
-        """Return the scripted plan, recording the call."""
+    def decompose(self, task: Task, state: StateView, *, feedback: str | None = None) -> Plan:
+        """Return the scripted plan, recording the call and its feedback.
+
+        A scripted plan does not adapt to feedback — the same plan
+        comes back, which is exactly what a test of the loop's
+        rejection path wants — but the feedback is recorded in
+        :attr:`feedbacks` so a test can assert the loop delivered
+        it. A plan-making callable is invoked as ``(task, state)``;
+        it does not receive the feedback.
+        """
         self.calls.append((task, state))
+        self.feedbacks.append(feedback)
         if callable(self._plan):
             return self._plan(task, state)
         return self._plan
@@ -260,13 +285,18 @@ class ModelPlanner:
         """The action kinds this planner may plan, per the declaration."""
         return self._executable_action_kinds
 
-    def decompose(self, task: Task, state: StateView) -> Plan:
+    def decompose(self, task: Task, state: StateView, *, feedback: str | None = None) -> Plan:
         """Ask the model to decompose ``task``, judged against ``state``.
 
         Raises :class:`PlanError` for any reply that is not a plan in
         the required shape — wrong JSON, a missing field, an unknown
         action kind, an empty step list. The model's failure to plan
         is data for the loop, not an occasion to improvise.
+
+        When ``feedback`` is given — the plan-time validation's
+        rejection of a previous plan for this task — it is stated
+        in the request verbatim, as the defect the new plan must
+        fix; the planner prompt's criteria contract is unchanged.
         """
         constraints = "\n".join(f"- {constraint}" for constraint in task.constraints)
         capabilities = ", ".join(kind.value for kind in self._executable_action_kinds)
@@ -290,6 +320,14 @@ class ModelPlanner:
             window=state.window_title or "(unknown)",
             revision=state.ax_revision,
         )
+        if feedback is not None:
+            user += (
+                "\n\nPlan feedback: a previous plan for this task was rejected "
+                "before execution by plan-time criteria validation, for these "
+                f"reasons: {feedback}\n"
+                "Produce a new plan that fixes every named gap. Do not repeat "
+                "the rejected plan's criteria shapes."
+            )
         completion = self._provider.complete(
             [
                 ChatMessage(role="system", content=_system_prompt(self._executable_action_kinds)),

@@ -20,6 +20,7 @@ from deskpilot.verifier import (
     criteria_mix,
     is_durable_criterion,
     plan_criteria_relevance,
+    validate_plan_criteria,
 )
 from evals.stage3_demo import NOTE_TEXT, SAVE_HANDLE, build_world
 
@@ -392,3 +393,85 @@ def test_plan_criteria_relevance_counts_durable_coverage():
         "state_changing_steps": 1,
         "covered_steps": 0,
     }
+
+
+# -- plan-time criteria validation ------------------------------------------------
+
+
+def test_validation_accepts_the_canonical_note_plan():
+    # The two-step note plan as generation 6's steering produced
+    # it: a live-content criterion on the typing step, a durable
+    # (saved-value) criterion on the save step. Relevance is
+    # partial — 1 of 2 steps covered — and the plan is valid: the
+    # durable criterion sits on the step whose effect persists.
+    steps = (
+        _plan_step(0, ActionKind.TYPE_TEXT, (f"value of Note body is {NOTE_TEXT}",)),
+        _plan_step(1, ActionKind.AX_ACTION, (f"saved value of Note body is {NOTE_TEXT}",)),
+    )
+    validation = validate_plan_criteria(steps)
+    assert validation.valid
+    assert validation.gaps == ()
+    assert validation.relevance == {
+        "durable_criteria": 1,
+        "state_changing_steps": 2,
+        "covered_steps": 1,
+    }
+
+
+def test_validation_accepts_a_live_content_plan_with_no_durable_effect():
+    # Generation 6's type-only shape: the task is typing, not
+    # persistence, so no saved-value criterion belongs in the
+    # plan. Its one step carries a positive live-content
+    # criterion; relevance is absent and recorded, not a defect.
+    steps = (_plan_step(0, ActionKind.TYPE_TEXT, (f"value of Note body is {NOTE_TEXT}",)),)
+    validation = validate_plan_criteria(steps)
+    assert validation.valid
+    assert validation.relevance["covered_steps"] == 0
+
+
+def test_validation_rejects_an_absence_only_state_changing_step():
+    # The save-only shape: a state-changing step whose only
+    # criterion is an absence. Both gaps fire — the per-step gap
+    # naming the step and its missing durable-effect criterion,
+    # and the plan-level sufficiency gap.
+    steps = (_plan_step(0, ActionKind.AX_ACTION, ("element absent: Delete confirmation",)),)
+    validation = validate_plan_criteria(steps)
+    assert not validation.valid
+    assert len(validation.gaps) == 2
+    assert "step 0" in validation.gaps[0]
+    assert "no durable-effect criterion" in validation.gaps[0]
+    assert "no positive state assertion" in validation.gaps[1]
+    assert validation.mix == {"positive": 0, "absence": 1, "uncheckable": 0}
+
+
+def test_validation_rejects_a_state_changing_step_with_no_criteria():
+    steps = (_plan_step(0, ActionKind.TYPE_TEXT, ()),)
+    validation = validate_plan_criteria(steps)
+    assert not validation.valid
+    assert any("step 0" in gap for gap in validation.gaps)
+
+
+def test_validation_rejects_a_plan_with_no_positive_assertion_anywhere():
+    # No state-changing steps at all, and no positive criterion:
+    # the per-step rule has nothing to bind, so the plan-level
+    # sufficiency gap is the one that fires.
+    steps = (_plan_step(0, ActionKind.WAIT, ("element absent: Delete confirmation",)),)
+    validation = validate_plan_criteria(steps)
+    assert not validation.valid
+    assert len(validation.gaps) == 1
+    assert "plan as a whole" in validation.gaps[0]
+
+
+def test_validation_accepts_the_documented_delete_task_shape():
+    # A delete: the absence criterion rides with a positive
+    # assertion about a task-referent state, per the documented
+    # contract — the step carries a positive, so it validates.
+    steps = (
+        _plan_step(
+            0,
+            ActionKind.AX_ACTION,
+            ("element absent: Note body", "element exists: Delete note"),
+        ),
+    )
+    validation = validate_plan_criteria(steps)
+    assert validation.valid

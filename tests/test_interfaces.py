@@ -41,7 +41,7 @@ CAPS = ModelCapabilities(
 
 
 class _Planner:
-    def decompose(self, task, state):
+    def decompose(self, task, state, *, feedback=None):
         raise AssertionError("not used in scaffold tests")
 
 

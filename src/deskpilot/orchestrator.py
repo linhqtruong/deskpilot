@@ -9,7 +9,8 @@ removed it and gained measurably (README, Architecture).
 
 The loop, as implemented in Stage 3:
 
-1. Seed the constraint ledger from the task; perceive; plan.
+1. Seed the constraint ledger from the task; perceive; plan;
+   validate the plan's criteria (below).
 2. Per plan step, per attempt (two attempts, then one whole-plan
    replan, then the step fails the run):
    perceive → check ledger violations → ground the step's target →
@@ -35,6 +36,23 @@ The loop, as implemented in Stage 3:
    coverage of its state-changing steps — as accounting beside
    the criteria mix; the record, not a second rule, is what the
    relevance measurement is built from.
+
+Before any step runs, every plan — the initial plan and every
+replan — passes **plan-time criteria validation**
+(:func:`deskpilot.verifier.validate_plan_criteria`): a
+deterministic check of the plan's criteria, written to the trace
+as its own record, that rejects a plan whose state-changing
+steps would be certified on absence alone (and any plan carrying
+no positive assertion at all) *before the first action
+executes*. A rejected plan earns the planner exactly one re-plan
+with the rejection's named gaps as feedback; a second rejection
+ends the run as a planning failure — no execution on an
+uncertifiable plan, ever. Validation never invents criteria and
+never rewrites the plan: it is a gate on criteria quality,
+upstream of execution, where the finish gate's sufficiency rule
+is the same floor enforced downstream at certification, and the
+plan's criteria relevance is recorded at validation time exactly
+as the gate records it.
 
 With a recorder supplied, the orchestrator is the trace's writer: one
 step record per loop step (plus one for the finish gate), carrying the
@@ -77,9 +95,11 @@ from deskpilot.types import (
     Task,
     Verdict,
 )
-from deskpilot.verifier import criteria_mix, plan_criteria_relevance
+from deskpilot.verifier import criteria_mix, plan_criteria_relevance, validate_plan_criteria
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
     from deskpilot.executor import ActionExecutor
     from deskpilot.grounder import Grounder
     from deskpilot.ledger import ConstraintLedger
@@ -88,7 +108,7 @@ if TYPE_CHECKING:
     from deskpilot.providers.metering import MeteredProvider
     from deskpilot.safety import SafetyGate
     from deskpilot.trace import TraceRecorder
-    from deskpilot.verifier import Verifier
+    from deskpilot.verifier import PlanValidation, Verifier
 
 _MAX_STEP_ATTEMPTS = 2
 """Attempts per plan step before the step is declared failed.
@@ -98,6 +118,41 @@ window still settling, a target that appeared a beat late), few enough
 that a genuinely stuck step reaches the replan — and the no-progress
 detector — quickly.
 """
+
+_VALIDATION_INSTRUCTION = "plan validation"
+"""The plan instruction of a plan-time validation trace record.
+
+The eval harness keys on this literal to split validation records
+out of a trace's step records, exactly as it keys on the finish
+gate's instruction.
+"""
+
+
+def _validation_reason(attempt: int, validation: PlanValidation) -> str:
+    """The trace record text of one plan-time validation.
+
+    Carries the decision, the named gaps on a rejection, and the
+    plan's criteria mix and relevance in the same parenthesised
+    forms the finish gate records, so the summarizer reads a
+    validation record with the same parsers it reads a gate
+    record with.
+    """
+    mix = validation.mix
+    relevance = validation.relevance
+    suffix = (
+        f" (criteria mix: positive={mix['positive']}, absence={mix['absence']}, "
+        f"uncheckable={mix['uncheckable']})"
+        f" (criteria relevance: durable criteria={relevance['durable_criteria']}, "
+        f"state-changing steps={relevance['state_changing_steps']}, "
+        f"covered steps={relevance['covered_steps']})"
+    )
+    if validation.valid:
+        return f"plan validated (attempt {attempt}): no criteria gaps{suffix}"
+    return (
+        f"plan rejected at plan-time criteria validation (attempt {attempt}): "
+        + "; ".join(validation.gaps)
+        + suffix
+    )
 
 
 def _now_iso() -> str:
@@ -314,7 +369,7 @@ class Orchestrator:
                 steps_taken,
                 run_cost,
             )
-        plan, plan_failure = self._plan(task, state)
+        plan, plan_failure = self._plan(task, state, record=record, indices=indices)
         if plan is None:
             return Outcome.FAILURE, plan_failure, steps_taken, run_cost
 
@@ -631,7 +686,7 @@ class Orchestrator:
                         steps_taken,
                         run_cost,
                     )
-                new_plan, replan_failure = self._plan(task, fresh)
+                new_plan, replan_failure = self._plan(task, fresh, record=record, indices=indices)
                 if new_plan is None:
                     return Outcome.FAILURE, replan_failure, steps_taken, run_cost
                 plan = new_plan
@@ -747,17 +802,64 @@ class Orchestrator:
             run_cost,
         )
 
-    def _plan(self, task: Task, state: StateView) -> tuple[Plan | None, FailureLabel | None]:
-        """Decompose ``task``; return (plan, None) or (None, failure label)."""
-        try:
-            plan = self._planner.decompose(task, state)
-        except PlanError as exc:
-            return None, FailureLabel(FailureCategory.PLANNING_ERROR, note=str(exc))
-        except Exception as exc:
-            return None, FailureLabel(FailureCategory.MODEL_FAILURE, note=f"planner failed: {exc}")
-        if not plan.steps:
-            return None, FailureLabel(
-                FailureCategory.PLANNING_ERROR,
-                note="planner returned a plan with no steps",
+    def _plan(
+        self,
+        task: Task,
+        state: StateView,
+        *,
+        record: Callable[[StepRecord], None],
+        indices: Iterator[int],
+    ) -> tuple[Plan | None, FailureLabel | None]:
+        """Decompose ``task`` and validate the plan's criteria.
+
+        Returns (plan, None) or (None, failure label). Every plan
+        the planner produces — the initial plan and every replan —
+        passes plan-time criteria validation
+        (:func:`deskpilot.verifier.validate_plan_criteria`) before
+        anything executes, and each validation is written to the
+        trace as its own record. A rejected plan earns the planner
+        exactly one re-plan, with the rejection's named gaps as
+        feedback; a second rejection returns a planning failure —
+        no execution on an uncertifiable plan, ever. A planner
+        that raises, or returns a plan with no steps, fails as it
+        always has, without a validation record: there is no plan
+        to validate.
+        """
+        feedback: str | None = None
+        gaps: tuple[str, ...] = ()
+        for attempt in (1, 2):
+            try:
+                plan = self._planner.decompose(task, state, feedback=feedback)
+            except PlanError as exc:
+                return None, FailureLabel(FailureCategory.PLANNING_ERROR, note=str(exc))
+            except Exception as exc:
+                return None, FailureLabel(
+                    FailureCategory.MODEL_FAILURE, note=f"planner failed: {exc}"
+                )
+            if not plan.steps:
+                return None, FailureLabel(
+                    FailureCategory.PLANNING_ERROR,
+                    note="planner returned a plan with no steps",
+                )
+            validation = validate_plan_criteria(plan.steps)
+            record(
+                StepRecord(
+                    step_index=next(indices),
+                    state_summary=state.summary,
+                    ax_revision=state.ax_revision,
+                    plan_instruction=_VALIDATION_INSTRUCTION,
+                    verdict_passed=validation.valid,
+                    verdict_reason=_validation_reason(attempt, validation),
+                )
             )
-        return plan, None
+            if validation.valid:
+                return plan, None
+            gaps = validation.gaps
+            feedback = "; ".join(gaps)
+        return None, FailureLabel(
+            FailureCategory.PLANNING_ERROR,
+            note=(
+                "plan rejected at plan-time criteria validation after 2 attempts: "
+                + "; ".join(gaps)
+            ),
+        )

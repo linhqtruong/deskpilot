@@ -99,6 +99,7 @@ Two implementations:
 from __future__ import annotations
 
 import enum
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from deskpilot.perception.elements import AXElement, AXSnapshot, normalise_text
@@ -271,6 +272,108 @@ def criteria_mix(criteria: Sequence[str]) -> dict[str, int]:
     for criterion in criteria:
         mix[classify_criterion(criterion).value] += 1
     return mix
+
+
+@dataclass(frozen=True, slots=True)
+class PlanValidation:
+    """The verdict of plan-time criteria validation on one plan.
+
+    ``valid`` is the decision; ``gaps`` names every criteria defect
+    that produced it, in plan order, each naming the step it belongs
+    to. ``mix`` and ``relevance`` are the plan's criteria form mix
+    and durable-effect coverage, recorded beside the decision so
+    the trace holds the validation's accounting exactly as the
+    finish gate holds its own.
+    """
+
+    valid: bool
+    gaps: tuple[str, ...]
+    mix: dict[str, int]
+    relevance: dict[str, int]
+
+
+def validate_plan_criteria(steps: Sequence[PlanStep]) -> PlanValidation:
+    """Validate a plan's criteria before anything executes.
+
+    Plan-time validation is the upstream twin of the finish gate's
+    criteria-sufficiency rule, and it exists because of what the
+    smoke generations measured: prompt steering (generation 6)
+    moved the note-save plans to durable criteria, but one plan —
+    smoke-save-only's single step — came back absence-only *again*
+    and was refused only downstream, at the gate, after its step
+    had executed. Steering asks; validation decides. A plan that
+    fails here is rejected as a planning failure before the first
+    action, and the rejection names the gaps the planner must fix.
+
+    The rules, all deterministic, all judged on criteria form and
+    coverage — never on whether the criteria would pass:
+
+    - **Per state-changing step:** the step must carry at least
+      one *positive* state assertion. A step whose criteria are
+      absence-only, uncheckable-only, or empty certifies its
+      effect on nothing — the save-only shape. The gap names the
+      step and states the durable-effect standard the step's
+      criteria fail to meet: a committing step must test its
+      durable effect, and no positive assertion of any kind is
+      present to do so.
+    - **Plan level:** the plan as a whole must carry at least one
+      positive state assertion — the generation-5 sufficiency
+      rule, enforced here before execution instead of only at
+      certification. (It is implied by the per-step rule whenever
+      a state-changing step exists; it binds plans whose steps
+      change nothing, and it keeps the rule's statement whole.)
+
+    What validation deliberately does *not* require: a
+    durable-effect criterion on every state-changing step, or on
+    the plan at all. The generation-6 record is the evidence. Its
+    type-only plan was certified with relevance absent — correctly:
+    the instruction asks for typing, not persistence, so a
+    saved-value criterion would assert an effect the task forbids.
+    And its note-save plan carries its durable criterion on the
+    save step alone (1 of 2 state-changing steps covered): a
+    typing step's saved-value criterion cannot hold at that step's
+    own check, before anything is saved, so requiring one would
+    make the canonical two-step plan uncertifiable in principle.
+    Relevance is therefore *recorded* at validation time for every
+    plan (see :class:`PlanValidation`), as it is at the gate; the
+    hard gate is the floor the data actually indicts — a
+    state-changing step certified on absence alone.
+
+    Validation is a gate on criteria quality only: it never
+    invents criteria, never rewrites the plan, and its passing a
+    plan certifies nothing about the run — certification remains
+    the finish gate's, downstream, unchanged.
+    """
+    all_criteria = tuple(criterion for step in steps for criterion in step.success_criteria)
+    mix = criteria_mix(all_criteria)
+    relevance = plan_criteria_relevance(steps)
+    gaps: list[str] = []
+    for step in steps:
+        if step.action not in STATE_CHANGING_ACTION_KINDS:
+            continue
+        forms = [classify_criterion(criterion) for criterion in step.success_criteria]
+        if CriterionForm.POSITIVE not in forms:
+            gaps.append(
+                f"step {step.index} ({step.instruction!r}) is state-changing but "
+                "carries no positive state assertion and no durable-effect "
+                "criterion: its criteria are absence/uncheckable only, so the "
+                "step's effect would be certified on absence alone — a "
+                "state-changing step's criteria must positively test the "
+                "state it brings about, and a step that commits work must "
+                "test its durable effect (a saved-value criterion)"
+            )
+    if mix["positive"] == 0:
+        gaps.append(
+            "the plan as a whole carries no positive state assertion "
+            "(criteria sufficiency: success cannot be certified on "
+            "absence-only criteria)"
+        )
+    return PlanValidation(
+        valid=not gaps,
+        gaps=tuple(gaps),
+        mix=mix,
+        relevance=relevance,
+    )
 
 
 @runtime_checkable
