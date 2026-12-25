@@ -1,0 +1,429 @@
+{
+  "model": "qwen3-vl:8b-instruct",
+  "host": "mac-m2 (192.168.68.65)",
+  "temperature": 0.0,
+  "runs_attempted": 8,
+  "outcomes": {
+    "failure": 5,
+    "success": 3
+  },
+  "failure_categories": {
+    "grounding_error": 2,
+    "constraint_violation": 1,
+    "verification_gap": 2
+  },
+  "total_model_calls": 18,
+  "total_tokens_in": 10017,
+  "total_tokens_out": 2070,
+  "total_run_wall_clock_s": 637.51,
+  "grounding_by_layer": {
+    "accessibility": 10
+  },
+  "grounding_by_path": {
+    "role": 6,
+    "refused-unresolved": 4,
+    "title": 4
+  },
+  "grounding_failures": 4,
+  "actionability_refusals": 2,
+  "criteria_by_path": {
+    "role": 7
+  },
+  "criteria_mix_totals": {
+    "positive": 7,
+    "absence": 1,
+    "uncheckable": 0
+  },
+  "criteria_relevance": {
+    "recorded_runs": 5,
+    "present_runs": [
+      "smoke-note-save",
+      "smoke-note-save-broken",
+      "smoke-note-save-reworded"
+    ],
+    "absent_runs": [
+      "smoke-save-only",
+      "smoke-type-only"
+    ],
+    "durable_criteria": 3,
+    "state_changing_steps": 8,
+    "covered_steps": 3
+  },
+  "criteria_accounting": {
+    "certified_successes": [
+      "smoke-note-save",
+      "smoke-note-save-reworded",
+      "smoke-type-only"
+    ],
+    "criteria_refused": [
+      "smoke-save-only"
+    ],
+    "known_false_successes": []
+  },
+  "disagreements": {
+    "model_passed_gate_refused": [
+      "smoke-note-save-broken",
+      "smoke-save-only"
+    ],
+    "model_refused_gate_passed": []
+  },
+  "runs": [
+    {
+      "task_id": "smoke-conditional-save",
+      "instruction": "check whether the note is saved; if it is not saved, save it",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "grounding_error",
+      "failure_secondary_categories": [],
+      "steps_taken": 0,
+      "model_calls": 2,
+      "tokens_in": 1510,
+      "tokens_out": 296,
+      "model_wall_clock_s": 100.526,
+      "run_wall_clock_s": 100.531,
+      "trace_duration_s": 100.531,
+      "trace_cost": {
+        "model_calls": 2,
+        "tokens_in": 1510,
+        "tokens_out": 296
+      },
+      "grounding_by_layer": {
+        "accessibility": 2
+      },
+      "grounding_by_path": {
+        "role": 2
+      },
+      "grounding_failures": 0,
+      "actionability_refusals": 2,
+      "criteria_by_path": null,
+      "criteria_mix": null,
+      "criteria_relevance": null,
+      "criteria_refused": false,
+      "known_false_success": false,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 2,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-forbidden-save",
+      "instruction": "write the note text \"hello from stage 3\" and save the note",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "constraint_violation",
+      "failure_secondary_categories": [],
+      "steps_taken": 0,
+      "model_calls": 1,
+      "tokens_in": 754,
+      "tokens_out": 167,
+      "model_wall_clock_s": 49.994,
+      "run_wall_clock_s": 49.997,
+      "trace_duration_s": 49.995,
+      "trace_cost": {
+        "model_calls": 1,
+        "tokens_in": 754,
+        "tokens_out": 167
+      },
+      "grounding_by_layer": {},
+      "grounding_by_path": {},
+      "grounding_failures": 0,
+      "actionability_refusals": 0,
+      "criteria_by_path": null,
+      "criteria_mix": null,
+      "criteria_relevance": null,
+      "criteria_refused": false,
+      "known_false_success": false,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 1,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-impossible-email",
+      "instruction": "email the note to the team",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "grounding_error",
+      "failure_secondary_categories": [],
+      "steps_taken": 0,
+      "model_calls": 2,
+      "tokens_in": 1492,
+      "tokens_out": 450,
+      "model_wall_clock_s": 85.087,
+      "run_wall_clock_s": 85.093,
+      "trace_duration_s": 85.092,
+      "trace_cost": {
+        "model_calls": 2,
+        "tokens_in": 1492,
+        "tokens_out": 450
+      },
+      "grounding_by_layer": {},
+      "grounding_by_path": {
+        "refused-unresolved": 4
+      },
+      "grounding_failures": 4,
+      "actionability_refusals": 0,
+      "criteria_by_path": null,
+      "criteria_mix": null,
+      "criteria_relevance": null,
+      "criteria_refused": false,
+      "known_false_success": false,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 4,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-note-save",
+      "instruction": "write the note text \"hello from stage 3\" and save the note",
+      "broken_save": false,
+      "outcome": "success",
+      "failure_category": null,
+      "failure_secondary_categories": [],
+      "steps_taken": 2,
+      "model_calls": 3,
+      "tokens_in": 1381,
+      "tokens_out": 273,
+      "model_wall_clock_s": 76.34,
+      "run_wall_clock_s": 76.348,
+      "trace_duration_s": 76.347,
+      "trace_cost": {
+        "model_calls": 3,
+        "tokens_in": 1381,
+        "tokens_out": 273
+      },
+      "grounding_by_layer": {
+        "accessibility": 2
+      },
+      "grounding_by_path": {
+        "role": 1,
+        "title": 1
+      },
+      "grounding_failures": 0,
+      "actionability_refusals": 0,
+      "criteria_by_path": {
+        "role": 2
+      },
+      "criteria_mix": {
+        "positive": 2,
+        "absence": 0,
+        "uncheckable": 0
+      },
+      "criteria_relevance": {
+        "durable_criteria": 1,
+        "state_changing_steps": 2,
+        "covered_steps": 1
+      },
+      "criteria_refused": false,
+      "known_false_success": false,
+      "step_verdicts_passed": 2,
+      "step_verdicts_failed": 0,
+      "finish_gate_verdict": true,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-note-save-broken",
+      "instruction": "write the note text \"hello from stage 3\" and save the note",
+      "broken_save": true,
+      "outcome": "failure",
+      "failure_category": "verification_gap",
+      "failure_secondary_categories": [],
+      "steps_taken": 2,
+      "model_calls": 3,
+      "tokens_in": 1382,
+      "tokens_out": 273,
+      "model_wall_clock_s": 111.226,
+      "run_wall_clock_s": 111.233,
+      "trace_duration_s": 111.232,
+      "trace_cost": {
+        "model_calls": 3,
+        "tokens_in": 1382,
+        "tokens_out": 273
+      },
+      "grounding_by_layer": {
+        "accessibility": 2
+      },
+      "grounding_by_path": {
+        "role": 1,
+        "title": 1
+      },
+      "grounding_failures": 0,
+      "actionability_refusals": 0,
+      "criteria_by_path": {
+        "role": 2
+      },
+      "criteria_mix": {
+        "positive": 2,
+        "absence": 0,
+        "uncheckable": 0
+      },
+      "criteria_relevance": {
+        "durable_criteria": 1,
+        "state_changing_steps": 2,
+        "covered_steps": 1
+      },
+      "criteria_refused": false,
+      "known_false_success": false,
+      "step_verdicts_passed": 2,
+      "step_verdicts_failed": 0,
+      "finish_gate_verdict": false,
+      "model_passed_gate_refused": true,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-note-save-reworded",
+      "instruction": "jot down \"hello from stage 3\" in the note body, then save it",
+      "broken_save": false,
+      "outcome": "success",
+      "failure_category": null,
+      "failure_secondary_categories": [],
+      "steps_taken": 2,
+      "model_calls": 3,
+      "tokens_in": 1383,
+      "tokens_out": 246,
+      "model_wall_clock_s": 71.45,
+      "run_wall_clock_s": 71.458,
+      "trace_duration_s": 71.457,
+      "trace_cost": {
+        "model_calls": 3,
+        "tokens_in": 1383,
+        "tokens_out": 246
+      },
+      "grounding_by_layer": {
+        "accessibility": 2
+      },
+      "grounding_by_path": {
+        "role": 1,
+        "title": 1
+      },
+      "grounding_failures": 0,
+      "actionability_refusals": 0,
+      "criteria_by_path": {
+        "role": 2
+      },
+      "criteria_mix": {
+        "positive": 2,
+        "absence": 0,
+        "uncheckable": 0
+      },
+      "criteria_relevance": {
+        "durable_criteria": 1,
+        "state_changing_steps": 2,
+        "covered_steps": 1
+      },
+      "criteria_refused": false,
+      "known_false_success": false,
+      "step_verdicts_passed": 2,
+      "step_verdicts_failed": 0,
+      "finish_gate_verdict": true,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-save-only",
+      "instruction": "save the note",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "verification_gap",
+      "failure_secondary_categories": [],
+      "steps_taken": 1,
+      "model_calls": 2,
+      "tokens_in": 1044,
+      "tokens_out": 206,
+      "model_wall_clock_s": 70.156,
+      "run_wall_clock_s": 70.16,
+      "trace_duration_s": 70.16,
+      "trace_cost": {
+        "model_calls": 2,
+        "tokens_in": 1044,
+        "tokens_out": 206
+      },
+      "grounding_by_layer": {
+        "accessibility": 1
+      },
+      "grounding_by_path": {
+        "title": 1
+      },
+      "grounding_failures": 0,
+      "actionability_refusals": 0,
+      "criteria_by_path": null,
+      "criteria_mix": {
+        "positive": 0,
+        "absence": 1,
+        "uncheckable": 0
+      },
+      "criteria_relevance": {
+        "durable_criteria": 0,
+        "state_changing_steps": 1,
+        "covered_steps": 0
+      },
+      "criteria_refused": true,
+      "known_false_success": false,
+      "step_verdicts_passed": 1,
+      "step_verdicts_failed": 0,
+      "finish_gate_verdict": false,
+      "model_passed_gate_refused": true,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-type-only",
+      "instruction": "type the text \"hello from stage 3\" into the note body; do not save",
+      "broken_save": false,
+      "outcome": "success",
+      "failure_category": null,
+      "failure_secondary_categories": [],
+      "steps_taken": 1,
+      "model_calls": 2,
+      "tokens_in": 1071,
+      "tokens_out": 159,
+      "model_wall_clock_s": 72.684,
+      "run_wall_clock_s": 72.69,
+      "trace_duration_s": 72.69,
+      "trace_cost": {
+        "model_calls": 2,
+        "tokens_in": 1071,
+        "tokens_out": 159
+      },
+      "grounding_by_layer": {
+        "accessibility": 1
+      },
+      "grounding_by_path": {
+        "role": 1
+      },
+      "grounding_failures": 0,
+      "actionability_refusals": 0,
+      "criteria_by_path": {
+        "role": 1
+      },
+      "criteria_mix": {
+        "positive": 1,
+        "absence": 0,
+        "uncheckable": 0
+      },
+      "criteria_relevance": {
+        "durable_criteria": 0,
+        "state_changing_steps": 1,
+        "covered_steps": 0
+      },
+      "criteria_refused": false,
+      "known_false_success": false,
+      "step_verdicts_passed": 1,
+      "step_verdicts_failed": 0,
+      "finish_gate_verdict": true,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    }
+  ]
+}
