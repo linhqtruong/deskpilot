@@ -34,6 +34,14 @@ and answered by the owner at the console. It performs no automation
 itself; the Stage 2 live proof stays a separate, separately gated
 step.
 
+That exit contract is the *headless* behaviour. In UI mode —
+``--ui``, or any launch by the bundle, which is how the app is
+opened — the contract is the one DESIGN §13.1 names: record the
+status, then serve the UI for the app's lifetime. The trust
+request and its status line are identical in both modes; only the
+exit is replaced, and only in UI mode. ``--headless`` forces the
+exit contract even under the bundle, for grant diagnosis.
+
 The launcher passes the bundle identity and the project root in the
 environment (``DESKPILOT_BUNDLE_ID``, ``DESKPILOT_PROJECT_ROOT``);
 both fall back to values derived from this file, so the module also
@@ -48,6 +56,10 @@ import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 BUNDLE_ID = "com.linhtruong.deskpilot"
 """The bundle identifier of DeskPilot.app, pinned in its Info.plist."""
@@ -131,13 +143,77 @@ def record_status(
     return path
 
 
-def main() -> int:
-    """Request trust, record the answer, and exit by the contract."""
+def record_ui_status(
+    *,
+    history_runs: int,
+    integrity_failed: int,
+    selected_task: str | None,
+    selected_badge: str | None,
+    base: Path | None = None,
+) -> Path:
+    """Append the UI launch's status line; return the file written.
+
+    The line (stage ``"ui"``) records what the window opened with —
+    how many recorded runs History listed, how many failed
+    integrity, and which run was selected under what badge — the
+    same evidence pattern as the launcher and host lines, so a UI
+    launch can be verified from the log the way the grant launches
+    were verified.
+    """
+    path = status_path(base)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record: dict[str, object] = {
+        "timestamp": datetime.now(UTC).isoformat(),
+        "stage": "ui",
+        "pid": os.getpid(),
+        "bundle_id": bundle_id(),
+        "history_runs": history_runs,
+        "integrity_failed": integrity_failed,
+        "selected_task": selected_task,
+        "selected_badge": selected_badge,
+    }
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record) + "\n")
+    return path
+
+
+def _ui_requested(argv: Sequence[str]) -> bool:
+    """Whether this launch serves the UI instead of exiting.
+
+    ``--headless`` wins over everything (grant diagnosis under the
+    bundle); ``--ui`` forces UI mode; otherwise the bundle's own
+    launches — the launcher always sets ``DESKPILOT_BUNDLE_ID`` —
+    are UI launches, and standalone invocations keep the headless
+    contract.
+    """
+    if "--headless" in argv:
+        return False
+    if "--ui" in argv:
+        return True
+    return "DESKPILOT_BUNDLE_ID" in os.environ
+
+
+def run_ui_mode(trusted: bool) -> int:
+    """Serve the UI until the window closes (DESIGN §13.1).
+
+    Imported lazily: the headless path never touches the UI
+    framework, and tests can substitute this function.
+    """
+    from deskpilot.ui_app import run_ui
+
+    return run_ui(trusted=trusted, root=project_root())
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Request trust, record the answer, then exit or serve the UI."""
+    args = list(sys.argv[1:] if argv is None else argv)
     started = time.monotonic()
     trusted = request_trust()
     elapsed_ms = (time.monotonic() - started) * 1000.0
     path = record_status(trusted, elapsed_ms=elapsed_ms)
     print(f"deskpilot host: trusted={trusted} (recorded in {path})")
+    if _ui_requested(args):
+        return run_ui_mode(trusted)
     if trusted:
         return 0
     time.sleep(_UNTRUSTED_DWELL_SECONDS)

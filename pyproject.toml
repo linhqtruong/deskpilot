@@ -55,6 +55,6 @@ warn_unused_configs = true
 # treat every framework value as Any at the boundary and convert
 # explicitly, so mypy does not follow into the bindings.
 [[tool.mypy.overrides]]
-module = ["ApplicationServices", "AppKit", "Quartz"]
+module = ["ApplicationServices", "AppKit", "Quartz", "objc"]
 ignore_missing_imports = true
 follow_imports = "skip"

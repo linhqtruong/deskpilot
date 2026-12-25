@@ -37,12 +37,19 @@ gets one.
   process) the project's `.venv` interpreter running
   `deskpilot.app_host`.
 - `deskpilot.app_host` calls `AXIsProcessTrustedWithOptions` with
-  the prompt option set, appends its own status line (`stage`
-  `"host"`), and exits `0` when trusted. When not trusted it
-  stays alive ~20 seconds — long enough for a permission dialog
-  to be seen at the console — then exits `3`. It performs no
-  automation; the Stage 2 live proof remains a separate,
-  separately gated step.
+  the prompt option set, and appends its own status line (`stage`
+  `"host"`). Headless (a standalone invocation, or `--headless`
+  under the bundle), it exits `0` when trusted; when not trusted
+  it stays alive ~20 seconds — long enough for a permission
+  dialog to be seen at the console — then exits `3`. In UI mode
+  (`--ui`, or any bundle launch — the launcher sets
+  `DESKPILOT_BUNDLE_ID`) the exit contract is replaced, per
+  `docs/ui/DESIGN.md` §13.1: the host records the same status
+  line, appends a `stage` `"ui"` line recording what the window
+  opened with, and serves the UI for the app's lifetime. The
+  trust request and its logging are identical in both modes; the
+  Stage 2 live proof remains a separate, separately gated step
+  (`evals/stage2_live_proof.py` keeps its own gate).
 - Status lines (`timestamp`, `trusted`, `pid`, `bundle_id`,
   `stage`, `elapsed_ms`) go to
   `~/Library/Logs/DeskPilot/host_status.jsonl` — **outside the
