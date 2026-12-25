@@ -153,3 +153,43 @@ footprint; the missing
 `com.apple.private.tcc.manager.check-by-audit-token` entitlement
 that tccd's log remarks on (an Apple-private entitlement an
 ad-hoc build cannot hold). The next move is the owner's call.
+
+**Stage 2.7 — the /Applications install-location test
+(Dec 25, 2026).** The hypothesis, from the pane's own text
+("Accessibility apps you install will appear here"): DeskPilot
+had only ever run from the project folder, while CuaDriver.app
+— which holds a grant on this machine — lives in
+`/Applications`. Method: `cp -R app/DeskPilot.app
+/Applications/DeskPilot.app` (the project-folder build
+untouched, still the canonical artifact). The copy verifies:
+`codesign --verify --deep --strict` reports "valid on disk"
+and "satisfies its Designated Requirement", bundle id
+`com.linhtruong.deskpilot`, ad-hoc signature as built.
+`tccutil reset Accessibility com.linhtruong.deskpilot` was
+re-run before the launch ("Successfully reset Accessibility
+approval status for com.linhtruong.deskpilot", exit 0). Launch
+via `open /Applications/DeskPilot.app` (exit 0), observed
+35 s.
+
+Measured result: **the test never reached TCC.** No new lines
+appeared in `~/Library/Logs/DeskPilot/host_status.jsonl`, no
+DeskPilot process was alive at +10 s, and no TCC database row
+appeared — because the /Applications copy never made a
+request. Run directly, its launcher prints `DeskPilot:
+unexpected bundle location:
+/Applications/DeskPilot.app/Contents/MacOS/DeskPilot` and
+exits 126 *before* the AX call, before logging, before
+spawning: `tools/launcher.c` derives the project root by
+stripping five path components from its own executable path —
+an assumption that the bundle lives at
+`<root>/app/DeskPilot.app` — and refuses any other location.
+The `open` launch (exit 0, then nothing) is consistent with
+the same immediate exit.
+
+So the install-location hypothesis is **still untested**:
+Stage 2.7 measured a property of our own launcher, not of
+tccd. Testing it for real requires a launcher change — accept
+an installed location and supply the project root explicitly —
+which is a build decision for the owner, not a measurement
+tweak. The /Applications copy remains in place,
+signature-valid, as the test fixture.
