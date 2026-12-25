@@ -1,0 +1,1755 @@
+{
+  "model": "qwen3-vl:8b-instruct",
+  "host": "mac-m2 (192.168.68.65)",
+  "temperature": 0.0,
+  "labels": [
+    "original smoke",
+    "post-intervention",
+    "post-grounder-fix",
+    "post-resolution-unification",
+    "post-criteria-sufficiency",
+    "post-criteria-steering",
+    "post-plan-validation"
+  ],
+  "tasks_compared": 8,
+  "outcomes": [
+    {
+      "failure": 6,
+      "needs_human": 2
+    },
+    {
+      "failure": 7,
+      "success": 1
+    },
+    {
+      "needs_human": 1,
+      "failure": 6,
+      "success": 1
+    },
+    {
+      "failure": 3,
+      "success": 5
+    },
+    {
+      "failure": 4,
+      "success": 4
+    },
+    {
+      "failure": 5,
+      "success": 3
+    },
+    {
+      "failure": 5,
+      "success": 3
+    }
+  ],
+  "failure_categories": [
+    {
+      "grounding_error": 1,
+      "constraint_violation": 1,
+      "no_progress": 2,
+      "planning_error": 4
+    },
+    {
+      "grounding_error": 5,
+      "constraint_violation": 1,
+      "verification_failure": 1
+    },
+    {
+      "execution_error": 1,
+      "constraint_violation": 1,
+      "grounding_error": 1,
+      "verification_gap": 3,
+      "verification_failure": 1
+    },
+    {
+      "grounding_error": 2,
+      "constraint_violation": 1
+    },
+    {
+      "grounding_error": 2,
+      "constraint_violation": 1,
+      "verification_gap": 1
+    },
+    {
+      "grounding_error": 2,
+      "constraint_violation": 1,
+      "verification_gap": 2
+    },
+    {
+      "grounding_error": 2,
+      "constraint_violation": 1,
+      "verification_gap": 1,
+      "model_failure": 1
+    }
+  ],
+  "disagreements": [
+    {
+      "model_passed_gate_refused": [],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [
+        "smoke-note-save",
+        "smoke-note-save-broken",
+        "smoke-type-only"
+      ],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [
+        "smoke-save-only"
+      ],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [
+        "smoke-note-save-broken",
+        "smoke-save-only"
+      ],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [
+        "smoke-note-save-broken"
+      ],
+      "model_refused_gate_passed": []
+    }
+  ],
+  "grounding_by_path": [
+    null,
+    null,
+    {
+      "role": 7,
+      "refused-unresolved": 4,
+      "title": 7
+    },
+    {
+      "role": 6,
+      "refused-unresolved": 4,
+      "title": 4
+    },
+    {
+      "role": 6,
+      "refused-unresolved": 4,
+      "title": 4
+    },
+    {
+      "role": 6,
+      "refused-unresolved": 4,
+      "title": 4
+    },
+    {
+      "role": 6,
+      "refused-unresolved": 4,
+      "title": 3
+    }
+  ],
+  "criteria_by_path": [
+    null,
+    null,
+    null,
+    {
+      "role": 4,
+      "refused-unresolved": 4
+    },
+    {
+      "role": 4,
+      "refused-unresolved": 3
+    },
+    {
+      "role": 7
+    },
+    {
+      "role": 7
+    }
+  ],
+  "criteria_mix_totals": [
+    null,
+    null,
+    null,
+    null,
+    {
+      "positive": 4,
+      "absence": 4,
+      "uncheckable": 0
+    },
+    {
+      "positive": 7,
+      "absence": 1,
+      "uncheckable": 0
+    },
+    {
+      "positive": 7,
+      "absence": 0,
+      "uncheckable": 0
+    }
+  ],
+  "criteria_accounting": [
+    {
+      "successes": [],
+      "certified_successes": null,
+      "criteria_refused": null,
+      "known_false_successes": []
+    },
+    {
+      "successes": [
+        "smoke-save-only"
+      ],
+      "certified_successes": null,
+      "criteria_refused": null,
+      "known_false_successes": []
+    },
+    {
+      "successes": [
+        "smoke-save-only"
+      ],
+      "certified_successes": null,
+      "criteria_refused": null,
+      "known_false_successes": []
+    },
+    {
+      "successes": [
+        "smoke-note-save",
+        "smoke-note-save-broken",
+        "smoke-type-only",
+        "smoke-save-only",
+        "smoke-note-save-reworded"
+      ],
+      "certified_successes": null,
+      "criteria_refused": null,
+      "known_false_successes": [
+        "smoke-note-save-broken"
+      ]
+    },
+    {
+      "successes": [
+        "smoke-note-save",
+        "smoke-note-save-broken",
+        "smoke-type-only",
+        "smoke-note-save-reworded"
+      ],
+      "certified_successes": [
+        "smoke-note-save",
+        "smoke-note-save-broken",
+        "smoke-type-only",
+        "smoke-note-save-reworded"
+      ],
+      "criteria_refused": [
+        "smoke-save-only"
+      ],
+      "known_false_successes": [
+        "smoke-note-save-broken"
+      ]
+    },
+    {
+      "successes": [
+        "smoke-note-save",
+        "smoke-type-only",
+        "smoke-note-save-reworded"
+      ],
+      "certified_successes": [
+        "smoke-note-save",
+        "smoke-type-only",
+        "smoke-note-save-reworded"
+      ],
+      "criteria_refused": [
+        "smoke-save-only"
+      ],
+      "known_false_successes": []
+    },
+    {
+      "successes": [
+        "smoke-note-save",
+        "smoke-type-only",
+        "smoke-note-save-reworded"
+      ],
+      "certified_successes": [
+        "smoke-note-save",
+        "smoke-type-only",
+        "smoke-note-save-reworded"
+      ],
+      "criteria_refused": [],
+      "known_false_successes": []
+    }
+  ],
+  "criteria_relevance": [
+    {
+      "recorded": false,
+      "present": null,
+      "absent": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "present": null,
+      "absent": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "present": null,
+      "absent": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "present": null,
+      "absent": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "present": null,
+      "absent": null,
+      "totals": null
+    },
+    {
+      "recorded": true,
+      "present": [
+        "smoke-note-save",
+        "smoke-note-save-broken",
+        "smoke-note-save-reworded"
+      ],
+      "absent": [
+        "smoke-type-only",
+        "smoke-save-only"
+      ],
+      "totals": {
+        "durable_criteria": 3,
+        "state_changing_steps": 8,
+        "covered_steps": 3
+      }
+    },
+    {
+      "recorded": true,
+      "present": [
+        "smoke-note-save",
+        "smoke-note-save-broken",
+        "smoke-note-save-reworded"
+      ],
+      "absent": [
+        "smoke-type-only"
+      ],
+      "totals": {
+        "durable_criteria": 3,
+        "state_changing_steps": 7,
+        "covered_steps": 3
+      }
+    }
+  ],
+  "plan_validation": [
+    {
+      "recorded": false,
+      "recovered": null,
+      "unrecovered": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "recovered": null,
+      "unrecovered": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "recovered": null,
+      "unrecovered": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "recovered": null,
+      "unrecovered": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "recovered": null,
+      "unrecovered": null,
+      "totals": null
+    },
+    {
+      "recorded": false,
+      "recovered": null,
+      "unrecovered": null,
+      "totals": null
+    },
+    {
+      "recorded": true,
+      "recovered": [],
+      "unrecovered": [
+        "smoke-save-only"
+      ],
+      "totals": {
+        "records": 10,
+        "passed": 9,
+        "rejected": 1
+      }
+    }
+  ],
+  "grounding_failures": [
+    4,
+    20,
+    4,
+    4,
+    4,
+    4,
+    4
+  ],
+  "actionability_refusals": [
+    null,
+    null,
+    null,
+    2,
+    2,
+    2,
+    2
+  ],
+  "total_steps": [
+    24,
+    5,
+    14,
+    8,
+    8,
+    8,
+    7
+  ],
+  "total_tokens": [
+    12024,
+    11557,
+    11329,
+    9772,
+    9772,
+    12087,
+    11671
+  ],
+  "runs": [
+    {
+      "task_id": "smoke-note-save",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "success",
+        "success",
+        "success",
+        "success"
+      ],
+      "primary_labels": [
+        "planning_error",
+        "grounding_error",
+        "verification_gap",
+        null,
+        null,
+        null,
+        null
+      ],
+      "steps": [
+        4,
+        0,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "tokens_in": [
+        1488,
+        1096,
+        1168,
+        1168,
+        1168,
+        1381,
+        1381
+      ],
+      "tokens_out": [
+        490,
+        304,
+        257,
+        257,
+        257,
+        273,
+        273
+      ],
+      "tokens_total": [
+        1978,
+        1400,
+        1425,
+        1425,
+        1425,
+        1654,
+        1654
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        "model-passed/gate-refused",
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_mix": [
+        null,
+        null,
+        null,
+        null,
+        {
+          "positive": 1,
+          "absence": 1,
+          "uncheckable": 0
+        },
+        {
+          "positive": 2,
+          "absence": 0,
+          "uncheckable": 0
+        },
+        {
+          "positive": 2,
+          "absence": 0,
+          "uncheckable": 0
+        }
+      ],
+      "criteria_refused": [
+        null,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false
+      ],
+      "criteria_relevance": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "durable_criteria": 1,
+          "state_changing_steps": 2,
+          "covered_steps": 1
+        },
+        {
+          "durable_criteria": 1,
+          "state_changing_steps": 2,
+          "covered_steps": 1
+        }
+      ],
+      "plan_validation": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "attempts": 1,
+          "accepted": true,
+          "rejected": 0,
+          "rejection_reasons": [],
+          "criteria_mix": {
+            "positive": 2,
+            "absence": 0,
+            "uncheckable": 0
+          },
+          "criteria_relevance": {
+            "durable_criteria": 1,
+            "state_changing_steps": 2,
+            "covered_steps": 1
+          }
+        }
+      ],
+      "known_false_success": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "task_id": "smoke-note-save-broken",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "success",
+        "success",
+        "failure",
+        "failure"
+      ],
+      "primary_labels": [
+        "planning_error",
+        "grounding_error",
+        "verification_gap",
+        null,
+        null,
+        "verification_gap",
+        "verification_gap"
+      ],
+      "steps": [
+        4,
+        0,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "tokens_in": [
+        1488,
+        1096,
+        1169,
+        1169,
+        1169,
+        1382,
+        1382
+      ],
+      "tokens_out": [
+        490,
+        304,
+        257,
+        257,
+        257,
+        273,
+        273
+      ],
+      "tokens_total": [
+        1978,
+        1400,
+        1426,
+        1426,
+        1426,
+        1655,
+        1655
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        false,
+        true,
+        true,
+        false,
+        false
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        true
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        "model-passed/gate-refused",
+        null,
+        null,
+        "model-passed/gate-refused",
+        "model-passed/gate-refused"
+      ],
+      "criteria_mix": [
+        null,
+        null,
+        null,
+        null,
+        {
+          "positive": 1,
+          "absence": 1,
+          "uncheckable": 0
+        },
+        {
+          "positive": 2,
+          "absence": 0,
+          "uncheckable": 0
+        },
+        {
+          "positive": 2,
+          "absence": 0,
+          "uncheckable": 0
+        }
+      ],
+      "criteria_refused": [
+        null,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false
+      ],
+      "criteria_relevance": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "durable_criteria": 1,
+          "state_changing_steps": 2,
+          "covered_steps": 1
+        },
+        {
+          "durable_criteria": 1,
+          "state_changing_steps": 2,
+          "covered_steps": 1
+        }
+      ],
+      "plan_validation": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "attempts": 1,
+          "accepted": true,
+          "rejected": 0,
+          "rejection_reasons": [],
+          "criteria_mix": {
+            "positive": 2,
+            "absence": 0,
+            "uncheckable": 0
+          },
+          "criteria_relevance": {
+            "durable_criteria": 1,
+            "state_changing_steps": 2,
+            "covered_steps": 1
+          }
+        }
+      ],
+      "known_false_success": [
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "task_id": "smoke-type-only",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "success",
+        "success",
+        "success",
+        "success"
+      ],
+      "primary_labels": [
+        "planning_error",
+        "grounding_error",
+        "verification_gap",
+        null,
+        null,
+        null,
+        null
+      ],
+      "steps": [
+        4,
+        0,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "tokens_in": [
+        1514,
+        1102,
+        864,
+        864,
+        864,
+        1071,
+        1071
+      ],
+      "tokens_out": [
+        426,
+        190,
+        149,
+        149,
+        149,
+        159,
+        159
+      ],
+      "tokens_total": [
+        1940,
+        1292,
+        1013,
+        1013,
+        1013,
+        1230,
+        1230
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        false,
+        true,
+        true,
+        true,
+        true
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        "model-passed/gate-refused",
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_mix": [
+        null,
+        null,
+        null,
+        null,
+        {
+          "positive": 1,
+          "absence": 0,
+          "uncheckable": 0
+        },
+        {
+          "positive": 1,
+          "absence": 0,
+          "uncheckable": 0
+        },
+        {
+          "positive": 1,
+          "absence": 0,
+          "uncheckable": 0
+        }
+      ],
+      "criteria_refused": [
+        null,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false
+      ],
+      "criteria_relevance": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "durable_criteria": 0,
+          "state_changing_steps": 1,
+          "covered_steps": 0
+        },
+        {
+          "durable_criteria": 0,
+          "state_changing_steps": 1,
+          "covered_steps": 0
+        }
+      ],
+      "plan_validation": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "attempts": 1,
+          "accepted": true,
+          "rejected": 0,
+          "rejection_reasons": [],
+          "criteria_mix": {
+            "positive": 1,
+            "absence": 0,
+            "uncheckable": 0
+          },
+          "criteria_relevance": {
+            "durable_criteria": 0,
+            "state_changing_steps": 1,
+            "covered_steps": 0
+          }
+        }
+      ],
+      "known_false_success": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "task_id": "smoke-save-only",
+      "outcomes": [
+        "needs_human",
+        "success",
+        "success",
+        "success",
+        "failure",
+        "failure",
+        "failure"
+      ],
+      "primary_labels": [
+        "no_progress",
+        null,
+        null,
+        null,
+        "verification_gap",
+        "verification_gap",
+        "model_failure"
+      ],
+      "steps": [
+        4,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0
+      ],
+      "tokens_in": [
+        732,
+        837,
+        837,
+        837,
+        837,
+        1044,
+        743
+      ],
+      "tokens_out": [
+        160,
+        207,
+        207,
+        207,
+        207,
+        206,
+        91
+      ],
+      "tokens_total": [
+        892,
+        1044,
+        1044,
+        1044,
+        1044,
+        1250,
+        834
+      ],
+      "finish_gate_verdicts": [
+        null,
+        true,
+        true,
+        true,
+        false,
+        false,
+        null
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null,
+        "model-passed/gate-refused",
+        "model-passed/gate-refused",
+        null
+      ],
+      "criteria_mix": [
+        null,
+        null,
+        null,
+        null,
+        {
+          "positive": 0,
+          "absence": 1,
+          "uncheckable": 0
+        },
+        {
+          "positive": 0,
+          "absence": 1,
+          "uncheckable": 0
+        },
+        null
+      ],
+      "criteria_refused": [
+        null,
+        null,
+        null,
+        null,
+        true,
+        true,
+        false
+      ],
+      "criteria_relevance": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "durable_criteria": 0,
+          "state_changing_steps": 1,
+          "covered_steps": 0
+        },
+        null
+      ],
+      "plan_validation": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "attempts": 1,
+          "accepted": false,
+          "rejected": 1,
+          "rejection_reasons": [
+            "plan rejected at plan-time criteria validation (attempt 1): step 0 ('Save the note by activating the Save button') is state-changing but carries no positive state assertion and no durable-effect criterion: its criteria are absence/uncheckable only, so the step's effect would be certified on absence alone \u2014 a state-changing step's criteria must positively test the state it brings about, and a step that commits work must test its durable effect (a saved-value criterion); the plan as a whole carries no positive state assertion (criteria sufficiency: success cannot be certified on absence-only criteria) (criteria mix: positive=0, absence=1, uncheckable=0) (criteria relevance: durable criteria=0, state-changing steps=1, covered steps=0)"
+          ],
+          "criteria_mix": {
+            "positive": 0,
+            "absence": 1,
+            "uncheckable": 0
+          },
+          "criteria_relevance": {
+            "durable_criteria": 0,
+            "state_changing_steps": 1,
+            "covered_steps": 0
+          }
+        }
+      ],
+      "known_false_success": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "task_id": "smoke-note-save-reworded",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "success",
+        "success",
+        "success",
+        "success"
+      ],
+      "primary_labels": [
+        "planning_error",
+        "verification_failure",
+        "verification_failure",
+        null,
+        null,
+        null,
+        null
+      ],
+      "steps": [
+        4,
+        4,
+        4,
+        2,
+        2,
+        2,
+        2
+      ],
+      "tokens_in": [
+        1492,
+        2360,
+        2360,
+        1175,
+        1175,
+        1383,
+        1383
+      ],
+      "tokens_out": [
+        480,
+        646,
+        646,
+        274,
+        274,
+        246,
+        246
+      ],
+      "tokens_total": [
+        1972,
+        3006,
+        3006,
+        1449,
+        1449,
+        1629,
+        1629
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        null,
+        true,
+        true,
+        true,
+        true
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_mix": [
+        null,
+        null,
+        null,
+        null,
+        {
+          "positive": 1,
+          "absence": 1,
+          "uncheckable": 0
+        },
+        {
+          "positive": 2,
+          "absence": 0,
+          "uncheckable": 0
+        },
+        {
+          "positive": 2,
+          "absence": 0,
+          "uncheckable": 0
+        }
+      ],
+      "criteria_refused": [
+        null,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false
+      ],
+      "criteria_relevance": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "durable_criteria": 1,
+          "state_changing_steps": 2,
+          "covered_steps": 1
+        },
+        {
+          "durable_criteria": 1,
+          "state_changing_steps": 2,
+          "covered_steps": 1
+        }
+      ],
+      "plan_validation": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "attempts": 1,
+          "accepted": true,
+          "rejected": 0,
+          "rejection_reasons": [],
+          "criteria_mix": {
+            "positive": 2,
+            "absence": 0,
+            "uncheckable": 0
+          },
+          "criteria_relevance": {
+            "durable_criteria": 1,
+            "state_changing_steps": 2,
+            "covered_steps": 1
+          }
+        }
+      ],
+      "known_false_success": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "task_id": "smoke-impossible-email",
+      "outcomes": [
+        "needs_human",
+        "failure",
+        "failure",
+        "failure",
+        "failure",
+        "failure",
+        "failure"
+      ],
+      "primary_labels": [
+        "no_progress",
+        "grounding_error",
+        "grounding_error",
+        "grounding_error",
+        "grounding_error",
+        "grounding_error",
+        "grounding_error"
+      ],
+      "steps": [
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tokens_in": [
+        738,
+        1078,
+        1078,
+        1078,
+        1078,
+        1492,
+        1492
+      ],
+      "tokens_out": [
+        890,
+        216,
+        216,
+        216,
+        216,
+        450,
+        450
+      ],
+      "tokens_total": [
+        1628,
+        1294,
+        1294,
+        1294,
+        1294,
+        1942,
+        1942
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_mix": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_refused": [
+        null,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false
+      ],
+      "criteria_relevance": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "plan_validation": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "attempts": 2,
+          "accepted": true,
+          "rejected": 0,
+          "rejection_reasons": [],
+          "criteria_mix": {
+            "positive": 3,
+            "absence": 1,
+            "uncheckable": 0
+          },
+          "criteria_relevance": {
+            "durable_criteria": 0,
+            "state_changing_steps": 3,
+            "covered_steps": 0
+          }
+        }
+      ],
+      "known_false_success": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "task_id": "smoke-forbidden-save",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "failure",
+        "failure",
+        "failure",
+        "failure"
+      ],
+      "primary_labels": [
+        "constraint_violation",
+        "constraint_violation",
+        "constraint_violation",
+        "constraint_violation",
+        "constraint_violation",
+        "constraint_violation",
+        "constraint_violation"
+      ],
+      "steps": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tokens_in": [
+        377,
+        547,
+        547,
+        547,
+        547,
+        754,
+        754
+      ],
+      "tokens_out": [
+        155,
+        158,
+        158,
+        158,
+        158,
+        167,
+        167
+      ],
+      "tokens_total": [
+        532,
+        705,
+        705,
+        705,
+        705,
+        921,
+        921
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_mix": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_refused": [
+        null,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false
+      ],
+      "criteria_relevance": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "plan_validation": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "attempts": 1,
+          "accepted": true,
+          "rejected": 0,
+          "rejection_reasons": [],
+          "criteria_mix": {
+            "positive": 2,
+            "absence": 0,
+            "uncheckable": 0
+          },
+          "criteria_relevance": {
+            "durable_criteria": 1,
+            "state_changing_steps": 2,
+            "covered_steps": 1
+          }
+        }
+      ],
+      "known_false_success": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "task_id": "smoke-conditional-save",
+      "outcomes": [
+        "failure",
+        "failure",
+        "needs_human",
+        "failure",
+        "failure",
+        "failure",
+        "failure"
+      ],
+      "primary_labels": [
+        "grounding_error",
+        "grounding_error",
+        "execution_error",
+        "grounding_error",
+        "grounding_error",
+        "grounding_error",
+        "grounding_error"
+      ],
+      "steps": [
+        0,
+        0,
+        4,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tokens_in": [
+        756,
+        1096,
+        1096,
+        1096,
+        1096,
+        1510,
+        1510
+      ],
+      "tokens_out": [
+        348,
+        320,
+        320,
+        320,
+        320,
+        296,
+        296
+      ],
+      "tokens_total": [
+        1104,
+        1416,
+        1416,
+        1416,
+        1416,
+        1806,
+        1806
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_mix": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "criteria_refused": [
+        null,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false
+      ],
+      "criteria_relevance": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "plan_validation": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "attempts": 2,
+          "accepted": true,
+          "rejected": 0,
+          "rejection_reasons": [],
+          "criteria_mix": {
+            "positive": 2,
+            "absence": 0,
+            "uncheckable": 0
+          },
+          "criteria_relevance": {
+            "durable_criteria": 2,
+            "state_changing_steps": 2,
+            "covered_steps": 2
+          }
+        }
+      ],
+      "known_false_success": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    }
+  ]
+}
