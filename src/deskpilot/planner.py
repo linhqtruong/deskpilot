@@ -11,7 +11,12 @@ Two implementations land with the agent loop in Stage 3:
   for a plan in a strict JSON shape and refuses anything else. Its
   prompt requires success criteria in the deterministic verifier's
   checkable forms (see :mod:`deskpilot.verifier`), so a plan the model
-  writes is a plan the machine can judge.
+  writes is a plan the machine can judge. It also carries a capability
+  declaration — the action kinds the *active* executor can actually
+  perform — and refuses a plan that names any other kind: the Stage 3
+  live-model smoke showed a planner happily planning click and
+  key_press steps for a backend with no raw input, so the declaration
+  is a contract, not a hint.
 - :class:`ScriptedPlanner` returns a fixed plan (or a plan computed
   from the task by a callable): the deterministic planner of tests,
   demos and eval fixtures.
@@ -25,7 +30,7 @@ from deskpilot.providers.base import ChatMessage, parse_json_object
 from deskpilot.types import ActionKind, Plan, PlanStep, StateView, Task
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from deskpilot.providers.base import ModelProvider
 
@@ -69,17 +74,56 @@ class ScriptedPlanner:
         return self._plan
 
 
-_SYSTEM_PROMPT = """\
+_DEFAULT_ACTION_KINDS: tuple[ActionKind, ...] = (
+    ActionKind.AX_ACTION,
+    ActionKind.CLICK,
+    ActionKind.TYPE_TEXT,
+    ActionKind.KEY_PRESS,
+    ActionKind.SCROLL,
+    ActionKind.WAIT,
+)
+"""The planner's action vocabulary when no executor declaration is given."""
+
+_ACTION_GUIDANCE: dict[ActionKind, str] = {
+    ActionKind.AX_ACTION: (
+        "perform the target element's named accessibility action; "
+        "text is the action name (for a button, usually AXPress)"
+    ),
+    ActionKind.CLICK: "click the resolved target",
+    ActionKind.TYPE_TEXT: "enter text into the resolved target; text is the exact text",
+    ActionKind.KEY_PRESS: "press a key combination; text is the combination, e.g. cmd+s",
+    ActionKind.SCROLL: "scroll at the resolved target; text is the integer delta",
+    ActionKind.WAIT: "pause; text is the duration in seconds",
+}
+
+
+def _system_prompt(action_kinds: Sequence[ActionKind]) -> str:
+    """The planner system prompt, built around a capability declaration."""
+    listed = ", ".join(kind.value for kind in action_kinds)
+    guidance = "\n".join(
+        f"  {kind.value}: {_ACTION_GUIDANCE[kind]}"
+        for kind in action_kinds
+        if kind in _ACTION_GUIDANCE
+    )
+    return f"""\
 You are the planner of a desktop automation agent. Decompose the user's
 task into an ordered plan of concrete steps. Reply with exactly one JSON
 object of this shape and nothing else:
 
-{"steps": [{"instruction": "<what to do, one action>",
+{{"steps": [{{"instruction": "<what to do, one action>",
             "target": "<the UI element to act on, e.g. 'the Save button'>",
-            "action": "<one of: ax_action, click, type_text, key_press, scroll, wait>",
+            "action": "<one of: {listed}>",
             "text": "<payload: text to type, AX action name, or key combination; or null>",
-            "success_criteria": ["<criterion>", ...]}],
- "rationale": "<one sentence>"}
+            "success_criteria": ["<criterion>", ...]}}],
+ "rationale": "<one sentence>"}}
+
+The active executor can perform ONLY these action kinds:
+{guidance}
+This capability declaration is a hard planning constraint, not a
+preference: never name an action kind outside it. When the natural
+phrasing of a step names an unavailable kind, choose the declared
+accessibility-native equivalent instead (for example, activate a
+button with ax_action rather than click when click is not declared).
 
 Every step carries exactly one action. Every success criterion must be
 in one of these machine-checkable forms, judged against the screen state
@@ -93,11 +137,15 @@ after the step:
 Define "done" before acting: a step without checkable criteria is a
 step that cannot be verified, and unverifiable steps are not planned."""
 
+
 _USER_TEMPLATE = """\
 Task: {instruction}
 
 Constraints that must hold throughout the run:
 {constraints}
+
+Executor capability declaration: the active backend can execute only
+these action kinds: {capabilities}. {unavailable}
 
 Current state: {summary}
 Frontmost app: {app}; window: {window}; accessibility revision: {revision}.
@@ -113,7 +161,9 @@ def _str_field(data: Mapping[str, object], key: str, *, step: int) -> str:
     return value
 
 
-def _parse_step(raw: object, index: int) -> PlanStep:
+def _parse_step(
+    raw: object, index: int, *, executable_action_kinds: Sequence[ActionKind] = ()
+) -> PlanStep:
     """Parse one step object of a model plan reply into a :class:`PlanStep`."""
     if not isinstance(raw, dict):
         raise PlanError(f"plan step {index} is not a JSON object: {raw!r}")
@@ -136,6 +186,12 @@ def _parse_step(raw: object, index: int) -> PlanStep:
             raise PlanError(
                 f"plan step {index} names an unknown action kind {action_raw!r}"
             ) from exc
+        if executable_action_kinds and action not in executable_action_kinds:
+            declared = ", ".join(kind.value for kind in executable_action_kinds)
+            raise PlanError(
+                f"plan step {index} names action kind {action.value!r}, which the "
+                f"active executor cannot execute; it declares only: {declared}"
+            )
     text_raw = raw.get("text")
     if text_raw is not None and not isinstance(text_raw, str):
         raise PlanError(f"plan step {index} field 'text' must be a string or null")
@@ -155,10 +211,34 @@ def _parse_step(raw: object, index: int) -> PlanStep:
 class ModelPlanner:
     """A planner that asks a model for a plan, through the provider seam."""
 
-    def __init__(self, provider: ModelProvider, *, max_tokens: int | None = None) -> None:
-        """Bind the planner to the provider its plans come from."""
+    def __init__(
+        self,
+        provider: ModelProvider,
+        *,
+        max_tokens: int | None = None,
+        executable_action_kinds: Sequence[ActionKind] | None = None,
+    ) -> None:
+        """Bind the planner to the provider its plans come from.
+
+        ``executable_action_kinds`` is the active executor's capability
+        declaration. It is stated in the prompt as a hard constraint
+        and enforced at parse time; when omitted, the planner's full
+        default vocabulary is declared.
+        """
         self._provider = provider
         self._max_tokens = max_tokens
+        if executable_action_kinds is None:
+            self._executable_action_kinds = _DEFAULT_ACTION_KINDS
+        else:
+            declared = tuple(dict.fromkeys(executable_action_kinds))
+            if not declared:
+                raise ValueError("executable_action_kinds must declare at least one kind")
+            self._executable_action_kinds = declared
+
+    @property
+    def executable_action_kinds(self) -> tuple[ActionKind, ...]:
+        """The action kinds this planner may plan, per the declaration."""
+        return self._executable_action_kinds
 
     def decompose(self, task: Task, state: StateView) -> Plan:
         """Ask the model to decompose ``task``, judged against ``state``.
@@ -169,9 +249,22 @@ class ModelPlanner:
         is data for the loop, not an occasion to improvise.
         """
         constraints = "\n".join(f"- {constraint}" for constraint in task.constraints)
+        capabilities = ", ".join(kind.value for kind in self._executable_action_kinds)
+        unavailable_kinds = [
+            kind for kind in _DEFAULT_ACTION_KINDS if kind not in self._executable_action_kinds
+        ]
+        unavailable = (
+            "Unavailable action kinds: "
+            + ", ".join(kind.value for kind in unavailable_kinds)
+            + ". Do not plan them; use a declared equivalent."
+            if unavailable_kinds
+            else "No kind in the planner vocabulary is unavailable."
+        )
         user = _USER_TEMPLATE.format(
             instruction=task.instruction,
             constraints=constraints if constraints else "- (none stated)",
+            capabilities=capabilities,
+            unavailable=unavailable,
             summary=state.summary or "(no summary)",
             app=state.frontmost_app or "(unknown)",
             window=state.window_title or "(unknown)",
@@ -179,7 +272,7 @@ class ModelPlanner:
         )
         completion = self._provider.complete(
             [
-                ChatMessage(role="system", content=_SYSTEM_PROMPT),
+                ChatMessage(role="system", content=_system_prompt(self._executable_action_kinds)),
                 ChatMessage(role="user", content=user),
             ],
             max_tokens=self._max_tokens,
@@ -191,7 +284,10 @@ class ModelPlanner:
         steps_raw = data.get("steps")
         if not isinstance(steps_raw, list):
             raise PlanError("planner model reply field 'steps' must be a list")
-        steps = tuple(_parse_step(raw, index) for index, raw in enumerate(steps_raw))
+        steps = tuple(
+            _parse_step(raw, index, executable_action_kinds=self._executable_action_kinds)
+            for index, raw in enumerate(steps_raw)
+        )
         if not steps:
             raise PlanError("planner model returned a plan with no steps")
         rationale = data.get("rationale")

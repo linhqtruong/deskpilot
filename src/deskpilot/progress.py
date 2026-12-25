@@ -23,7 +23,10 @@ Two patterns escalate, each at the configured ``window``:
 
 Progress on an action clears that action's stall count. Escalation
 is a stop-and-ask, not a retry with more enthusiasm: the loop ends
-the run as ``needs_human`` with a ``no_progress`` failure label.
+the run as ``needs_human``. Its primary failure label follows the
+earliest-failure rule — ``no_progress`` itself when nothing failed
+earlier, otherwise the earlier unresolved failure with
+``no_progress`` recorded as a secondary category.
 
 The detector consumes the same observations the trace records, and
 :func:`detect_no_progress` re-runs the identical logic over a

@@ -218,6 +218,18 @@ def test_trace_records_round_trip_through_dicts():
     assert RunFooter.from_dict(footer.to_dict()) == footer
 
 
+def test_failure_label_secondary_categories_round_trip_and_default():
+    label = FailureLabel(
+        category=FailureCategory.EXECUTION_ERROR,
+        step_index=0,
+        note="click had no raw input backend",
+        secondary_categories=(FailureCategory.NO_PROGRESS,),
+    )
+    assert FailureLabel.from_dict(label.to_dict()) == label
+    legacy = {"category": "execution_error", "step_index": 0, "note": "old trace"}
+    assert FailureLabel.from_dict(legacy).secondary_categories == ()
+
+
 def test_record_hash_is_deterministic_and_sensitive():
     payload = {"a": 1, "b": "x"}
     first = record_hash(0, "header", "0" * 64, payload)

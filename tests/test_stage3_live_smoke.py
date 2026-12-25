@@ -18,7 +18,7 @@ from deskpilot.providers.base import ModelCapabilities
 from deskpilot.providers.metering import MeteredProvider
 from deskpilot.providers.ollama import OllamaConfig, OllamaProvider
 from evals.stage3_demo import NOTE_TEXT
-from evals.stage3_live_smoke import SMOKE_TASKS, run_smoke, summarize
+from evals.stage3_live_smoke import SMOKE_TASKS, compare_summaries, run_smoke, summarize
 
 CAPS = ModelCapabilities(
     model_id="qwen3-vl:8b-instruct",
@@ -110,6 +110,63 @@ def test_live_smoke_wiring_closes_a_note_task_through_the_gate(tmp_path: Path):
     assert run["tokens_in"] > 0
     assert (out / "smoke-note-save" / "ledger.json").exists()
     assert (out / "SUMMARY.md").exists()
+
+
+def _summary_row(**overrides):
+    row = {
+        "task_id": "smoke-note-save",
+        "outcome": "failure",
+        "failure_category": "planning_error",
+        "failure_secondary_categories": [],
+        "steps_taken": 4,
+        "model_calls": 6,
+        "tokens_in": 100,
+        "tokens_out": 50,
+        "finish_gate_verdict": None,
+        "model_passed_gate_refused": False,
+        "model_refused_gate_passed": False,
+    }
+    row.update(overrides)
+    return row
+
+
+def _summary(runs):
+    return {
+        "model": "qwen3-vl:8b-instruct",
+        "host": "mac-m2 (192.168.68.65)",
+        "temperature": 0.0,
+        "outcomes": {"failure": len(runs)},
+        "failure_categories": {},
+        "disagreements": {"model_passed_gate_refused": [], "model_refused_gate_passed": []},
+        "runs": runs,
+    }
+
+
+def test_compare_summaries_reports_outcome_label_steps_and_tokens():
+    before = _summary([_summary_row()])
+    after = _summary(
+        [
+            _summary_row(
+                outcome="success",
+                failure_category=None,
+                steps_taken=2,
+                tokens_in=80,
+                tokens_out=40,
+                finish_gate_verdict=True,
+            )
+        ]
+    )
+    comparison = compare_summaries(before, after)
+    assert comparison["tasks_compared"] == 1
+    (row,) = comparison["runs"]
+    assert row["outcome_before"] == "failure" and row["outcome_after"] == "success"
+    assert row["primary_label_before"] == "planning_error"
+    assert row["primary_label_after"] is None
+    assert row["steps_delta"] == -2
+    assert row["tokens_total_before"] == 150
+    assert row["tokens_total_after"] == 120
+    assert row["tokens_total_delta"] == -30
+    assert row["finish_gate_verdict_after"] is True
 
 
 def test_live_smoke_wiring_labels_an_impossible_task(tmp_path: Path):

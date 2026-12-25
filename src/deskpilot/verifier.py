@@ -26,8 +26,13 @@ Two implementations:
   verdict that cannot be grounded in the state is a failed verdict,
   not a passed one. So is an empty criterion list.
 - :class:`ModelVerifier` asks a model through the provider seam and
-  parses a strict JSON verdict. A reply that is not a parseable
-  verdict is a failed verdict, for the same reason.
+  parses a strict JSON verdict. It judges from the state's *evidence
+  view* (:meth:`~deskpilot.perception.elements.AXSnapshot.evidence`):
+  the element titles and values its criteria name, not the one-line
+  summary — a verifier that cannot see the evidence its criteria
+  refer to fails steps that in fact succeeded (Stage 3 live-model
+  smoke, December 2026). A reply that is not a parseable verdict is a
+  failed verdict, for the same reason.
 """
 
 from __future__ import annotations
@@ -186,12 +191,13 @@ class StateVerifier:
 
 _SYSTEM_PROMPT = """\
 You are an independent verifier for a desktop automation agent. You did
-not perform the work; you judge it. Given success criteria and a summary
-of the machine state after the work, decide whether the criteria hold.
+not perform the work; you judge it. Given success criteria and evidence
+from the machine state after the work — element titles and values from
+the accessibility tree — decide whether the criteria hold.
 Reply with exactly one JSON object:
 {"passed": true or false, "evidence": ["<what the state shows>", ...],
  "reason": "<one sentence>"}
-Judge only from the state summary. If the state does not show a
+Judge only from the state evidence. If the evidence does not show a
 criterion holding, it does not hold."""
 
 
@@ -222,9 +228,11 @@ class ModelVerifier:
                 reason="no success criteria were supplied; an unverifiable claim is not a pass",
             )
         listed = "\n".join(f"- {criterion}" for criterion in criteria)
+        evidence_text = state.evidence.strip() or state.summary or "(no evidence)"
         user = (
             f"Success criteria:\n{listed}\n\n"
             f"Machine state: {state.summary or '(no summary)'}\n"
+            f"Element evidence:\n{evidence_text}\n\n"
             f"Frontmost app: {state.frontmost_app or '(unknown)'}; "
             f"window: {state.window_title or '(unknown)'}; "
             f"elements: {state.element_count}.\n\nJudge the criteria now."

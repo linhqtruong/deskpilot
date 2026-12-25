@@ -287,11 +287,12 @@ class Orchestrator:
             return Outcome.FAILURE, plan_failure, steps_taken, run_cost
 
         replan_used = False
+        unresolved_failure: FailureLabel | None = None
         step_pos = 0
         while step_pos < len(plan.steps):
             step = plan.steps[step_pos]
             step_done = False
-            last_failure: FailureLabel | None = None
+            step_first_failure: FailureLabel | None = None
             attempts = 0
             while attempts < _MAX_STEP_ATTEMPTS and not step_done:
                 attempts += 1
@@ -370,9 +371,10 @@ class Orchestrator:
                             verdict_reason=str(exc),
                         )
                     )
-                    last_failure = FailureLabel(
-                        FailureCategory.GROUNDING_ERROR, step.index, str(exc)
-                    )
+                    if step_first_failure is None:
+                        step_first_failure = FailureLabel(
+                            FailureCategory.GROUNDING_ERROR, step.index, str(exc)
+                        )
                     continue
                 kind = step.action or (
                     ActionKind.TYPE_TEXT if step.text is not None else ActionKind.AX_ACTION
@@ -479,41 +481,61 @@ class Orchestrator:
                         steps_taken,
                         run_cost,
                     )
-                if escalated:
-                    return (
-                        Outcome.NEEDS_HUMAN,
-                        FailureLabel(
-                            FailureCategory.NO_PROGRESS,
-                            step.index,
-                            "no progress: the same action left the observed state "
-                            f"unchanged {detector.window} times; escalating to a human "
-                            "instead of retrying",
-                        ),
-                        steps_taken,
-                        run_cost,
-                    )
-                if verdict.passed:
-                    self._ledger.record_fact(f"step {step.index} verified: {step.instruction}")
-                    step_done = True
-                elif not result.ok:
+                attempt_failure: FailureLabel | None = None
+                if not result.ok:
                     if result.error == "approval_denied":
                         category = FailureCategory.HUMAN_DENIED
                     elif result.error is not None and "stale" in result.error:
                         category = FailureCategory.STALE_STATE
                     else:
                         category = FailureCategory.EXECUTION_ERROR
-                    last_failure = FailureLabel(
+                    attempt_failure = FailureLabel(
                         category, step.index, result.error or result.diff.summary
                     )
-                else:
-                    last_failure = FailureLabel(
-                        FailureCategory.PLANNING_ERROR,
+                elif not verdict.passed:
+                    # The action executed; the step's independent
+                    # verdict did not pass. That is a verification
+                    # failure (project taxonomy extension in
+                    # deskpilot.types), not a planning error.
+                    attempt_failure = FailureLabel(
+                        FailureCategory.VERIFICATION_FAILURE,
                         step.index,
                         f"step criteria unmet after the action: {verdict.reason}",
                     )
+                if escalated:
+                    primary = unresolved_failure or step_first_failure or attempt_failure
+                    if primary is None or primary.category is FailureCategory.NO_PROGRESS:
+                        primary = FailureLabel(
+                            FailureCategory.NO_PROGRESS,
+                            step.index,
+                            "no progress: the same action left the observed state "
+                            f"unchanged {detector.window} times; escalating to a human "
+                            "instead of retrying",
+                        )
+                    else:
+                        # Earliest-failure rule: the escalation is a
+                        # secondary fact, never a replacement primary.
+                        secondary = primary.secondary_categories
+                        if FailureCategory.NO_PROGRESS not in secondary:
+                            secondary = (*secondary, FailureCategory.NO_PROGRESS)
+                        primary = FailureLabel(
+                            primary.category,
+                            primary.step_index,
+                            primary.note + "; no-progress escalation followed this earliest "
+                            "unresolved failure",
+                            secondary,
+                        )
+                    return Outcome.NEEDS_HUMAN, primary, steps_taken, run_cost
+                if verdict.passed:
+                    self._ledger.record_fact(f"step {step.index} verified: {step.instruction}")
+                    step_done = True
+                elif attempt_failure is not None and step_first_failure is None:
+                    step_first_failure = attempt_failure
             if step_done:
                 step_pos += 1
                 continue
+            if step_first_failure is not None and unresolved_failure is None:
+                unresolved_failure = step_first_failure
             if not replan_used:
                 replan_used = True
                 try:
@@ -537,7 +559,8 @@ class Orchestrator:
                 continue
             return (
                 Outcome.FAILURE,
-                last_failure
+                unresolved_failure
+                or step_first_failure
                 or FailureLabel(
                     FailureCategory.PLANNING_ERROR, step.index, "step failed without a verdict"
                 ),

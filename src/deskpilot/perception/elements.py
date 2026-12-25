@@ -31,6 +31,25 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
+EVIDENCE_MAX_ELEMENTS = 48
+"""Default cap on elements rendered into a snapshot evidence view."""
+
+EVIDENCE_MAX_TEXT_CHARS = 160
+"""Default cap on each title or value rendered into an evidence view."""
+
+EVIDENCE_MAX_CHARS = 8192
+"""Default cap on the whole evidence view, in characters."""
+
+
+def _bounded_text(text: str, max_chars: int) -> str:
+    """Bound ``text`` deterministically, marking truncation with an ellipsis."""
+    if len(text) <= max_chars:
+        return text
+    if max_chars <= 1:
+        return "…"
+    return text[: max_chars - 1] + "…"
+
+
 def normalise_text(text: str) -> str:
     """Normalise a title or description for matching.
 
@@ -181,6 +200,54 @@ class AXSnapshot:
             text += f" [tree truncated at budget {self.node_budget}]"
         return text
 
+    def evidence(
+        self,
+        *,
+        max_elements: int = EVIDENCE_MAX_ELEMENTS,
+        max_text_chars: int = EVIDENCE_MAX_TEXT_CHARS,
+        max_chars: int = EVIDENCE_MAX_CHARS,
+    ) -> str:
+        """A bounded evidence view: element titles and values, in order.
+
+        The model step verifier judges criteria that name element
+        titles and values, so the summary's role counts are not enough:
+        this rendering carries the evidence those criteria refer to.
+        It is deterministic and bounded on three axes — at most
+        ``max_elements`` elements in snapshot (breadth-first) order,
+        each title/value capped at ``max_text_chars``, and the whole
+        rendering capped at ``max_chars`` — and every cap, when it
+        binds, says so in the output rather than silently dropping
+        elements.
+        """
+        if max_elements < 1 or max_text_chars < 1 or max_chars < 1:
+            raise ValueError("evidence caps must all be at least 1")
+        lines = [
+            "Accessibility evidence (snapshot order; "
+            f"at most {max_elements} elements, {max_text_chars} chars per title/value):"
+        ]
+        for element in self.elements[:max_elements]:
+            title = _bounded_text(element.title, max_text_chars)
+            value = (
+                "(no value)"
+                if element.value is None
+                else repr(_bounded_text(element.value, max_text_chars))
+            )
+            lines.append(
+                f"- handle={element.handle} role={element.role} title={title!r} "
+                f"value={value} enabled={str(element.enabled).lower()} "
+                f"focused={str(element.focused).lower()}"
+            )
+        omitted = len(self.elements) - min(len(self.elements), max_elements)
+        if omitted:
+            lines.append(f"- [{omitted} further elements omitted by the evidence element cap]")
+        if self.truncated:
+            lines.append(f"- [snapshot tree truncated at budget {self.node_budget}]")
+        text = "\n".join(lines)
+        if len(text) > max_chars:
+            marker = f"\n[evidence truncated at {max_chars} characters]"
+            text = text[: max_chars - len(marker)].rstrip() + marker
+        return text
+
     def state_view(self) -> StateView:
         """This snapshot summarised as the loop's :class:`StateView`."""
         return StateView(
@@ -189,6 +256,7 @@ class AXSnapshot:
             window_title=self.window_title,
             element_count=len(self.elements),
             summary=self.summary(),
+            evidence=self.evidence(),
         )
 
     def to_dict(self) -> dict[str, object]:

@@ -105,6 +105,32 @@ def test_model_planner_refuses_malformed_plans(reply):
         ModelPlanner(provider).decompose(TASK, STATE)
 
 
+def test_model_planner_prompt_declares_the_active_executor_capabilities():
+    provider = FakeProvider(CAPS, replies=[_plan_json()])
+    planner = ModelPlanner(
+        provider,
+        executable_action_kinds=(ActionKind.AX_ACTION, ActionKind.TYPE_TEXT, ActionKind.WAIT),
+    )
+    planner.decompose(TASK, STATE)
+    (_call,) = provider.calls
+    system, user = _call
+    assert "<one of: ax_action, type_text, wait>" in system.content
+    assert "hard planning constraint" in system.content
+    assert "Executor capability declaration" in user.content
+    assert "ax_action, type_text, wait" in user.content
+    assert "Unavailable action kinds: click, key_press, scroll" in user.content
+
+
+def test_model_planner_refuses_a_plan_outside_the_capability_declaration():
+    provider = FakeProvider(CAPS, replies=[_plan_json(action="click")])
+    planner = ModelPlanner(
+        provider,
+        executable_action_kinds=(ActionKind.AX_ACTION, ActionKind.TYPE_TEXT, ActionKind.WAIT),
+    )
+    with pytest.raises(PlanError, match="cannot execute"):
+        planner.decompose(TASK, STATE)
+
+
 def test_model_planner_assigns_indices_in_order():
     reply = json.dumps(
         {

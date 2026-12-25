@@ -84,6 +84,34 @@ def press_action(snapshot: AXSnapshot, handle: str = SAVE_HANDLE, **overrides) -
     return Action(**fields)
 
 
+def test_executable_action_kinds_follow_the_configured_backends():
+    backend, _save, _delete = build_world()
+    assert DesktopExecutor(ax_backend=backend).executable_action_kinds() == (
+        ActionKind.AX_ACTION,
+        ActionKind.TYPE_TEXT,
+        ActionKind.WAIT,
+    )
+    raw = RecordingRawInput()
+    assert DesktopExecutor(raw_input=raw).executable_action_kinds() == (
+        ActionKind.CLICK,
+        ActionKind.TYPE_TEXT,
+        ActionKind.KEY_PRESS,
+        ActionKind.SCROLL,
+        ActionKind.WAIT,
+    )
+    both = DesktopExecutor(ax_backend=backend, raw_input=raw).executable_action_kinds()
+    assert ActionKind.AX_ACTION in both and ActionKind.KEY_PRESS in both
+    assert ActionKind.SHELL not in both and ActionKind.APPLESCRIPT not in both
+    gated = GatedExecutor(
+        DesktopExecutor(ax_backend=backend), RuleBasedSafetyGate(ScriptedApprover(True))
+    )
+    assert gated.executable_action_kinds() == (
+        ActionKind.AX_ACTION,
+        ActionKind.TYPE_TEXT,
+        ActionKind.WAIT,
+    )
+
+
 def test_ax_press_dispatches_after_the_guard_passes():
     backend, _save, _delete = build_world()
     snapshot = backend.capture_snapshot()

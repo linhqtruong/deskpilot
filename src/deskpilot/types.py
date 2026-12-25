@@ -99,11 +99,23 @@ class FailureCategory(enum.Enum):
     Aligned with the Traverse/MAST-derived taxonomy surveyed in
     BEAT_THEM.md: the label names the earliest step whose failure made
     the run unrecoverable, not the step where the failure surfaced.
+
+    Project taxonomy decision (Stage 3 intervention, December 2026):
+    ``verification_failure`` is a DeskPilot extension, documented here
+    the way Paper 01 documented its non-MAST extension. It means an
+    action executed successfully but the independent step verifier did
+    not pass its criteria. It is distinct from ``verification_gap``,
+    which remains reserved for the finish gate refusing completion
+    after the step verdicts passed. A no-progress escalation is also
+    not automatically the first failure: when an earlier unresolved
+    failure exists, that failure stays primary and ``no_progress`` is
+    recorded in :attr:`FailureLabel.secondary_categories`.
     """
 
     GROUNDING_ERROR = "grounding_error"
     PLANNING_ERROR = "planning_error"
     EXECUTION_ERROR = "execution_error"
+    VERIFICATION_FAILURE = "verification_failure"
     VERIFICATION_GAP = "verification_gap"
     NO_PROGRESS = "no_progress"
     CONSTRAINT_VIOLATION = "constraint_violation"
@@ -115,11 +127,18 @@ class FailureCategory(enum.Enum):
 
 @dataclass(frozen=True, slots=True)
 class FailureLabel:
-    """A first-failure attribution attached to a failed run."""
+    """A first-failure attribution attached to a failed run.
+
+    ``category`` is the primary, earliest unresolved failure.
+    ``secondary_categories`` records later facts that matter to the
+    attribution without replacing the primary label — currently a
+    no-progress escalation that followed an earlier failure.
+    """
 
     category: FailureCategory
     step_index: int | None = None
     note: str = ""
+    secondary_categories: tuple[FailureCategory, ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         """Serialise to JSON-native values for the trace format."""
@@ -127,18 +146,33 @@ class FailureLabel:
             "category": self.category.value,
             "step_index": self.step_index,
             "note": self.note,
+            "secondary_categories": [category.value for category in self.secondary_categories],
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, object]) -> FailureLabel:
-        """Deserialise from :meth:`to_dict` output."""
+        """Deserialise from :meth:`to_dict` output.
+
+        Traces written before secondary categories existed omit the
+        field; they deserialise with an empty tuple.
+        """
         step = data["step_index"]
         if step is not None and (isinstance(step, bool) or not isinstance(step, int)):
             raise ValueError(f"field 'step_index' must be an integer or null, got {step!r}")
+        raw_secondary = data.get("secondary_categories", [])
+        if not isinstance(raw_secondary, list) or any(
+            not isinstance(item, str) for item in raw_secondary
+        ):
+            raise ValueError(
+                f"field 'secondary_categories' must be a list of strings, got {raw_secondary!r}"
+            )
         return cls(
             category=FailureCategory(_str_value(data, "category")),
             step_index=step,
             note=_str_value(data, "note"),
+            secondary_categories=tuple(
+                FailureCategory(item) for item in raw_secondary if isinstance(item, str)
+            ),
         )
 
 
@@ -237,6 +271,7 @@ class StateView:
     element_count: int = 0
     screenshot_ref: str | None = None
     summary: str = ""
+    evidence: str = ""
 
 
 @dataclass(frozen=True, slots=True)

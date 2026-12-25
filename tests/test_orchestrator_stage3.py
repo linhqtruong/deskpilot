@@ -105,11 +105,70 @@ def test_loop_escalates_a_stuck_task_instead_of_looping(tmp_path):
     result = orchestrator.run(_task())
     assert result.outcome is Outcome.NEEDS_HUMAN
     assert result.failure is not None
-    assert result.failure.category is FailureCategory.NO_PROGRESS
+    # Earliest-failure rule: the press executed, its verdict failed,
+    # and only then did the detector escalate — verification primary,
+    # no_progress secondary.
+    assert result.failure.category is FailureCategory.VERIFICATION_FAILURE
+    assert result.failure.secondary_categories == (FailureCategory.NO_PROGRESS,)
     assert result.steps_taken < 10  # the budget was 50; the detector stopped it
     trace = load_trace(Path(result.trace_path))
     assert trace.footer is not None
     assert trace.footer.outcome is Outcome.NEEDS_HUMAN
+
+
+def test_step_verdict_failure_after_successful_execution_is_verification_failure(tmp_path):
+    world = build_world(broken_save=False)
+    plan = Plan(
+        steps=(
+            PlanStep(
+                index=0,
+                instruction="type the note text into the note body",
+                success_criteria=("value of Note body is a text that was never typed",),
+                target="the Note body text area",
+                action=ActionKind.TYPE_TEXT,
+                text=NOTE_TEXT,
+            ),
+        )
+    )
+    orchestrator, _approver = _loop(world, tmp_path, planner=ScriptedPlanner(plan))
+    result = orchestrator.run(_task())
+    assert result.outcome is Outcome.FAILURE
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.VERIFICATION_FAILURE
+    assert result.failure.secondary_categories == ()
+    assert world.value_sets[0][1] == NOTE_TEXT  # the action itself succeeded
+
+
+def test_no_progress_escalation_keeps_an_execution_first_failure_primary(tmp_path):
+    world = build_world(broken_save=False)
+    plan = Plan(
+        steps=(
+            PlanStep(
+                index=0,
+                instruction="save the note by clicking Save",
+                success_criteria=("value of Status is Saved",),
+                target="the Save button",
+                action=ActionKind.CLICK,
+                text=None,
+            ),
+        )
+    )
+    orchestrator, _approver = _loop(
+        world,
+        tmp_path,
+        planner=ScriptedPlanner(plan),
+        budget=Budget(max_steps=50, no_progress_window=4),
+    )
+    result = orchestrator.run(_task())
+    # The grounded Save target carries coordinates and this wiring has
+    # no raw-input backend, so every click is an execution failure;
+    # the detector escalates on the fourth, but the earliest failure
+    # stays primary.
+    assert result.outcome is Outcome.NEEDS_HUMAN
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.EXECUTION_ERROR
+    assert result.failure.secondary_categories == (FailureCategory.NO_PROGRESS,)
+    assert world.performed == []
 
 
 def test_finish_gate_refuses_a_lying_step_verifier(tmp_path):

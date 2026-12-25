@@ -158,11 +158,12 @@ def build_loop(world: NotesWorld, out_dir: Path, metered: MeteredProvider) -> Or
     """
     service = PerceptionService((AXTreeProvider(world),))
     gate = RuleBasedSafetyGate(ScriptedApprover(True))
-    executor = GatedExecutor(DesktopExecutor(ax_backend=world), gate)
+    desktop = DesktopExecutor(ax_backend=world)
+    executor = GatedExecutor(desktop, gate)
     ledger = ConstraintLedger(snapshot_source=world.last_snapshot)
     vision = VisionProvider(out_dir / "screenshots", _NoScreenshotBackend(), model=metered)
     return Orchestrator(
-        planner=ModelPlanner(metered),
+        planner=ModelPlanner(metered, executable_action_kinds=desktop.executable_action_kinds()),
         perception=service,
         grounder=LayeredGrounder(AXGrounder(world), VisionGrounder(vision)),
         safety_gate=gate,
@@ -282,6 +283,11 @@ def summarize(out_root: Path) -> dict[str, object]:
         )
         outcome_value = footer.outcome.value if footer else "unsealed"
         failure_value = footer.failure.category.value if footer and footer.failure else None
+        secondary_values = (
+            [category.value for category in footer.failure.secondary_categories]
+            if footer and footer.failure
+            else []
+        )
         outcomes[outcome_value] += 1
         if failure_value is not None:
             failures[failure_value] += 1
@@ -302,6 +308,7 @@ def summarize(out_root: Path) -> dict[str, object]:
                 "broken_save": meter["broken_save"],
                 "outcome": outcome_value,
                 "failure_category": failure_value,
+                "failure_secondary_categories": secondary_values,
                 "steps_taken": footer.steps_taken if footer else len(trace.steps),
                 "model_calls": meter["model_calls"],
                 "tokens_in": meter["tokens_in"],
@@ -352,6 +359,169 @@ def summarize(out_root: Path) -> dict[str, object]:
     (out_root / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (out_root / "SUMMARY.md").write_text(_render_markdown(summary))
     return summary
+
+
+def _summary_runs(summary: dict[str, object]) -> list[dict[str, object]]:
+    """A summary's run rows, as mappings (its own writer guarantees them)."""
+    runs = summary["runs"]
+    assert isinstance(runs, list)
+    return [run for run in runs if isinstance(run, dict)]
+
+
+def _run_int(run: dict[str, object], key: str) -> int:
+    """An integer field of a summary run row."""
+    value = run[key]
+    assert isinstance(value, int)
+    return value
+
+
+def compare_summaries(before: dict[str, object], after: dict[str, object]) -> dict[str, object]:
+    """Compare two smoke summaries, task by task, from their artefacts.
+
+    Every figure is read from (or summed out of) the two summaries —
+    themselves computed from sealed traces — so the comparison cannot
+    drift from the runs it describes. Tokens are reported per task as
+    in/out plus their total, with the delta of the total.
+    """
+    before_runs = {str(run["task_id"]): run for run in _summary_runs(before)}
+    after_runs = {str(run["task_id"]): run for run in _summary_runs(after)}
+    rows: list[dict[str, object]] = []
+    for smoke_task in SMOKE_TASKS:
+        task_id = smoke_task.task_id
+        if task_id not in before_runs or task_id not in after_runs:
+            continue
+        old, new = before_runs[task_id], after_runs[task_id]
+        old_tokens = _run_int(old, "tokens_in") + _run_int(old, "tokens_out")
+        new_tokens = _run_int(new, "tokens_in") + _run_int(new, "tokens_out")
+        rows.append(
+            {
+                "task_id": task_id,
+                "outcome_before": old["outcome"],
+                "outcome_after": new["outcome"],
+                "primary_label_before": old["failure_category"],
+                "primary_label_after": new["failure_category"],
+                "secondary_labels_before": old.get("failure_secondary_categories", []),
+                "secondary_labels_after": new.get("failure_secondary_categories", []),
+                "steps_before": _run_int(old, "steps_taken"),
+                "steps_after": _run_int(new, "steps_taken"),
+                "steps_delta": _run_int(new, "steps_taken") - _run_int(old, "steps_taken"),
+                "model_calls_before": old["model_calls"],
+                "model_calls_after": new["model_calls"],
+                "tokens_in_before": old["tokens_in"],
+                "tokens_in_after": new["tokens_in"],
+                "tokens_out_before": old["tokens_out"],
+                "tokens_out_after": new["tokens_out"],
+                "tokens_total_before": old_tokens,
+                "tokens_total_after": new_tokens,
+                "tokens_total_delta": new_tokens - old_tokens,
+                "finish_gate_verdict_before": old["finish_gate_verdict"],
+                "finish_gate_verdict_after": new["finish_gate_verdict"],
+                "model_passed_gate_refused_before": old["model_passed_gate_refused"],
+                "model_passed_gate_refused_after": new["model_passed_gate_refused"],
+                "model_refused_gate_passed_before": old["model_refused_gate_passed"],
+                "model_refused_gate_passed_after": new["model_refused_gate_passed"],
+            }
+        )
+    return {
+        "model": after["model"],
+        "host": after["host"],
+        "temperature": after["temperature"],
+        "tasks_compared": len(rows),
+        "outcomes_before": before["outcomes"],
+        "outcomes_after": after["outcomes"],
+        "failure_categories_before": before["failure_categories"],
+        "failure_categories_after": after["failure_categories"],
+        "disagreements_before": before["disagreements"],
+        "disagreements_after": after["disagreements"],
+        "total_steps_before": sum(_run_int(row, "steps_before") for row in rows),
+        "total_steps_after": sum(_run_int(row, "steps_after") for row in rows),
+        "total_tokens_before": sum(_run_int(row, "tokens_total_before") for row in rows),
+        "total_tokens_after": sum(_run_int(row, "tokens_total_after") for row in rows),
+        "runs": rows,
+    }
+
+
+def write_comparison(before_root: Path, after_root: Path, out_dir: Path) -> dict[str, object]:
+    """Write comparison.json + COMPARISON.md for two smoke result roots."""
+    before = json.loads((before_root / "summary.json").read_text())
+    after = json.loads((after_root / "summary.json").read_text())
+    comparison = compare_summaries(before, after)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
+    (out_dir / "COMPARISON.md").write_text(_render_comparison_markdown(comparison))
+    return comparison
+
+
+def _render_comparison_markdown(comparison: dict[str, object]) -> str:
+    """Render the before/after comparison as the committable record."""
+    rows = comparison["runs"]
+    assert isinstance(rows, list)
+    lines = [
+        "# Stage 3 live-model smoke — intervention comparison",
+        "",
+        "Before: the original smoke (commit 0ae1ba6). After: the identical "
+        "8 tasks re-run with the three measured defects fixed — verifier "
+        "evidence view, executor capability declaration for the planner, "
+        "and earliest-failure label attribution. Same model "
+        f"(`{comparison['model']}` on {comparison['host']}), temperature "
+        f"{comparison['temperature']}, same fake desktop. All figures are "
+        "computed by `evals.stage3_live_smoke.compare_summaries` from the "
+        "two runs' sealed-trace summaries.",
+        "",
+        f"Outcomes before: {comparison['outcomes_before']}; after: {comparison['outcomes_after']}.",
+        "",
+        "| Task | Outcome before → after | Primary label before → after | "
+        "Secondary after | Steps before → after (Δ) | "
+        "Tokens (in/out) before → after | Tokens total Δ |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for row in rows:
+        assert isinstance(row, dict)
+        secondary_raw = row["secondary_labels_after"]
+        assert isinstance(secondary_raw, list)
+        secondary = ", ".join(str(item) for item in secondary_raw) or "—"
+        lines.append(
+            f"| {row['task_id']} | {row['outcome_before']} → {row['outcome_after']} | "
+            f"{row['primary_label_before'] or '—'} → {row['primary_label_after'] or '—'} | "
+            f"{secondary} | {row['steps_before']} → {row['steps_after']} "
+            f"({row['steps_delta']:+d}) | "
+            f"{row['tokens_in_before']}/{row['tokens_out_before']} → "
+            f"{row['tokens_in_after']}/{row['tokens_out_after']} | "
+            f"{row['tokens_total_delta']:+d} |"
+        )
+    disagreements_before = comparison["disagreements_before"]
+    disagreements_after = comparison["disagreements_after"]
+    assert isinstance(disagreements_before, dict) and isinstance(disagreements_after, dict)
+    lines += [
+        "",
+        "## Model vs finish gate — disagreements",
+        "",
+        f"Before — model passed every step, gate refused: "
+        f"{disagreements_before['model_passed_gate_refused'] or 'none'}; "
+        f"model refused a step, gate passed: "
+        f"{disagreements_before['model_refused_gate_passed'] or 'none'}.",
+        f"After — model passed every step, gate refused: "
+        f"{disagreements_after['model_passed_gate_refused'] or 'none'}; "
+        f"model refused a step, gate passed: "
+        f"{disagreements_after['model_refused_gate_passed'] or 'none'}.",
+        "",
+        "Per-task finish-gate verdicts (before → after): "
+        + "; ".join(
+            f"{row['task_id']}: {row['finish_gate_verdict_before']} → "
+            f"{row['finish_gate_verdict_after']}"
+            for row in rows
+            if isinstance(row, dict)
+        )
+        + ".",
+        "",
+        "## Totals",
+        "",
+        f"Steps: {comparison['total_steps_before']} → {comparison['total_steps_after']}; "
+        f"tokens (in+out): {comparison['total_tokens_before']} → "
+        f"{comparison['total_tokens_after']}.",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def _render_markdown(summary: dict[str, object]) -> str:
@@ -432,6 +602,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="recompute the summary from existing run artefacts",
     )
+    parser.add_argument(
+        "--compare-before",
+        type=Path,
+        default=None,
+        help="a previous smoke results root to compare this run against",
+    )
+    parser.add_argument(
+        "--comparison-out",
+        type=Path,
+        default=None,
+        help="directory for comparison.json + COMPARISON.md (default: beside --out)",
+    )
     args = parser.parse_args(argv)
     if not args.summarize_only:
         tasks: Sequence[SmokeTask] = SMOKE_TASKS
@@ -446,6 +628,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"summary: {summary['runs_attempted']} runs, outcomes {summary['outcomes']}, "
         f"failures {summary['failure_categories']}"
     )
+    if args.compare_before is not None:
+        comparison_out = args.comparison_out or (args.out.parent / "stage3-live-smoke-comparison")
+        comparison = write_comparison(args.compare_before, args.out, comparison_out)
+        print(
+            f"comparison: {comparison['tasks_compared']} tasks, outcomes "
+            f"{comparison['outcomes_before']} -> {comparison['outcomes_after']}"
+        )
     return 0
 
 

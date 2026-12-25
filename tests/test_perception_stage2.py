@@ -86,9 +86,44 @@ def test_snapshot_state_view_and_lookup():
     assert view.element_count == 5
     assert view.ax_revision == snapshot.revision
     assert "FakeApp" in view.summary
+    assert "title='Save'" in view.evidence
     save = snapshot.find(role="AXButton", title="Save")
     assert save is not None and save.handle == "w/1/0"
     assert snapshot.element("w/9") is None
+
+
+def _evidence_backend() -> FakeAXBackend:
+    body = FakeAXNode(role="AXTextArea", title="Note body", value="hello from stage 3")
+    status = FakeAXNode(role="AXStaticText", title="Status", value="Saved")
+    window = FakeAXNode(role="AXWindow", title="Demo Notes", children=[body, status])
+    return FakeAXBackend(window, app_name="DemoNotes", window_title="Demo Notes")
+
+
+def test_snapshot_evidence_carries_titles_and_values_in_snapshot_order():
+    backend = _evidence_backend()
+    snapshot = backend.capture_snapshot()
+    evidence = snapshot.evidence()
+    assert "title='Note body'" in evidence
+    assert "value='hello from stage 3'" in evidence
+    assert "title='Status'" in evidence
+    assert "value='Saved'" in evidence
+    assert evidence.index("title='Note body'") < evidence.index("title='Status'")
+    assert snapshot.evidence() == evidence
+
+
+def test_snapshot_evidence_is_bounded_and_says_when_a_cap_binds():
+    backend = _evidence_backend()
+    capped = backend.capture_snapshot().evidence(max_elements=1, max_text_chars=4, max_chars=120)
+    assert len(capped) <= 120
+    assert "omitted by the evidence element cap" in capped or "truncated" in capped
+    long_backend = FakeAXBackend(
+        FakeAXNode(role="AXWindow", title="Demo", value="x" * 500),
+        app_name="DemoNotes",
+        window_title="Demo",
+    )
+    rendered = long_backend.capture_snapshot().evidence(max_text_chars=10)
+    assert "…" in rendered
+    assert "x" * 50 not in rendered
 
 
 def test_fake_backend_records_actions_and_refuses_unknown_handles():

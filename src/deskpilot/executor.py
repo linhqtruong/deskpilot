@@ -121,6 +121,33 @@ class DesktopExecutor:
         self._ax_backend = ax_backend
         self._raw_input = raw_input
 
+    def executable_action_kinds(self) -> tuple[ActionKind, ...]:
+        """The action kinds this executor can actually perform.
+
+        Derived from the backends it was built with — the declaration
+        the planner is planned against (Stage 3 intervention,
+        December 2026). An AX backend alone supports accessibility
+        actions and AX value entry; coordinate/raw kinds (click,
+        key_press, scroll) are declared only when a raw-input backend
+        exists. ``click`` is *not* declared on the strength of its
+        AX-target fallback: a grounded target that carries coordinates
+        takes the raw path first, so without raw input a click is not
+        reliably executable. ``wait`` needs no backend. Shell and
+        AppleScript are refused by this executor and never declared.
+        """
+        kinds: list[ActionKind] = []
+        if self._ax_backend is not None:
+            kinds += [ActionKind.AX_ACTION, ActionKind.TYPE_TEXT]
+        if self._raw_input is not None:
+            kinds += [
+                ActionKind.CLICK,
+                ActionKind.TYPE_TEXT,
+                ActionKind.KEY_PRESS,
+                ActionKind.SCROLL,
+            ]
+        kinds.append(ActionKind.WAIT)
+        return tuple(dict.fromkeys(kinds))
+
     def execute(self, action: Action) -> ActionResult:
         """Perform ``action``, guarding AX targets against stale state."""
         match action.kind:
@@ -382,6 +409,16 @@ class GatedExecutor:
         self._inner = inner
         self._gate = gate
         self._threshold = approval_threshold
+
+    def executable_action_kinds(self) -> tuple[ActionKind, ...]:
+        """The wrapped executor's declared kinds, when it declares any."""
+        method = getattr(self._inner, "executable_action_kinds", None)
+        if not callable(method):
+            return ()
+        declared = method()
+        if not isinstance(declared, tuple):
+            return ()
+        return tuple(kind for kind in declared if isinstance(kind, ActionKind))
 
     def execute(self, action: Action) -> ActionResult:
         """Gate ``action``, then dispatch it if the gate allows."""

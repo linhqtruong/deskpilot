@@ -132,6 +132,22 @@ def test_model_verifier_rejects_a_non_boolean_passed_field():
     assert "not a boolean" in verdict.reason
 
 
+def test_model_verifier_judges_from_element_evidence_not_the_summary():
+    backend = _backend()
+    state = _state(backend)
+    reply = json.dumps({"passed": True, "evidence": ["the value is shown"], "reason": "met"})
+    provider = FakeProvider(CAPS, replies=[reply])
+    verdict = ModelVerifier(provider).verify(["value of Note body is hello from stage 3"], state)
+    assert verdict.passed
+    (_call,) = provider.calls
+    _system, user = _call
+    assert "Element evidence:" in user.content
+    assert "title='Note body'" in user.content
+    assert "value='hello from stage 3'" in user.content
+    assert "title='Status'" in user.content
+    assert "value='Saved'" in user.content
+
+
 def test_model_verifier_fails_an_empty_criterion_list_without_calling():
     provider = FakeProvider(CAPS, replies=[])
     verdict = ModelVerifier(provider).verify([], StateView(ax_revision=1))

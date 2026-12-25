@@ -171,7 +171,12 @@ def run_stuck_scenario(out_dir: Path) -> tuple[Path, RunResult, NotesWorld]:
     result = orchestrator.run(_task("stage3-stuck"))
     assert result.outcome is Outcome.NEEDS_HUMAN, result
     assert result.failure is not None
-    assert result.failure.category is FailureCategory.NO_PROGRESS
+    # Earliest-failure rule (Stage 3 intervention): the Save press
+    # executed and its step verdict failed before the detector
+    # escalated, so verification_failure is primary and no_progress
+    # is the recorded secondary fact.
+    assert result.failure.category is FailureCategory.VERIFICATION_FAILURE
+    assert result.failure.secondary_categories == (FailureCategory.NO_PROGRESS,)
     assert result.trace_path is not None
     return Path(result.trace_path), result, world
 
