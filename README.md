@@ -1,0 +1,349 @@
+# DeskPilot — a from-scratch, local-first computer-use agent for macOS
+
+> **Working name** (open to change at review). Status: **design complete, build starting** — December 2026.
+> This README is the project's design and decision document. Nothing in it claims a result that has not been measured; where a number appears, it is a published figure from the cited systems, and DeskPilot's own bars are filled in by its evaluation harness, not by marketing.
+
+DeskPilot is an automation AI agent that controls a real Mac the way a careful human operator would: it **perceives** the screen (accessibility tree first, screenshots as fallback), **plans** a task, **acts** (mouse, keyboard, apps, files, sandboxed shell), and **verifies its own work** before calling anything done. It is written **from scratch** — its own agent loop, perception, grounding, and action layers — and it runs **local-first** on open-weight models served by Ollama, with an optional API model slotted behind the same loop for comparison.
+
+It exists to be two things at once:
+
+1. **A genuinely useful, private, zero-token-cost automation tool** — the best open computer-use agent on macOS.
+2. **A research instrument** — every run produces a complete, replayable trace, feeding a failure-attribution study (Paper 03: *"Where Computer-Use Agents Fail"*) built on the MAST taxonomy.
+
+---
+
+## Why another automation agent?
+
+Because the current market has a hole in it, measured in December 2026 (full teardown in `TEARDOWN.md`):
+
+- **The leaders are proprietary and cloud-bound.** Claude Computer Use, OpenAI's CUA, and Google's Gemini Computer Use are closed runtimes on frontier models. OpenAI's Operator was shut down in Aug 2025 and Google's Mariner in May 2026 — products in this space disappear.
+- **They are Windows- and browser-centric.** The strongest open systems (Microsoft UFO², Agent S) target Windows or the browser. A macOS-first open agent is an unoccupied niche.
+- **Nobody publishes honest failure data.** Headline scores ride proprietary models — Claude Sonnet 4.5 reported 61.4% on OSWorld-Verified (Sep 2025) against a 72.36% human baseline on OSWorld — while on OSWorld 2.0's long tasks the best system in the world completes 20.6% at roughly $72 per task. Where agents actually fail has shifted from bad clicks (over 75% of failures in 2024) to **verification, planning, and state-tracking failures** in 2026 — and no published study attributes those failures for *local* models on *desktop* tasks.
+- **Privacy is unmeasured.** A computer-use agent sees everything on your screen. A local-first agent's screenshots never leave the machine — DeskPilot treats that as a feature to be demonstrated, not asserted.
+
+DeskPilot's ambition, stated precisely: **world-class on the axes an independent builder can actually win — reliability measurement, failure attribution, privacy, cost, and macOS depth — with its capability claims earned by its own harness.**
+
+---
+
+## What it does
+
+- Takes a natural-language task ("file these invoices, rename the exports, and draft the summary") and executes it on the local Mac.
+- Prefers **deterministic paths** — accessibility actions and sandboxed shell/AppleScript — over pixel-clicking whenever they exist; falls back to vision grounding only when it must (the pattern the literature rewards: hybrid code+GUI agents finish tasks in fewer steps at lower cost).
+- **Verifies** every task against explicit success criteria checked from system state — never from the model's own say-so — before reporting done.
+- **Asks instead of guessing** when a task is ambiguous or an action is irreversible, under a risk-gated approval policy (routine steps flow; destructive or external-facing steps stop for a human).
+- Records a **complete trace** of every run — perceptions, plans, actions, state diffs — replayable step by step for debugging and for research.
+
+## Design principles
+
+| # | Principle | Why (evidence in `TEARDOWN.md`) |
+|---|----------|----|
+| 1 | From scratch, no vendor runtime | Wrappers inherit a vendor's roadmap and shutdown risk; original code is the portfolio and the paper |
+| 2 | Local-first, provider-pluggable | Privacy + $0 marginal cost per task; API models are comparison arms behind the same loop, never the foundation |
+| 3 | Accessibility-first, vision as fallback | A11y trees are precise and cheap; pure-vision grounding was 2024's top failure source |
+| 4 | Planner ≠ grounder | Separating "what to do" from "where exactly to click" is the convergent winning architecture |
+| 5 | Code-first actions | Shell/AppleScript actions are deterministic and verifiable; GUI clicks are the last resort |
+| 6 | Independent verifier | The model that acted never grades its own work; success is checked against machine state |
+| 7 | Constraint ledger | Tasks fail when agents forget constraints mid-run; the ledger makes constraints explicit and checkable |
+| 8 | No-progress detection before retry | The most common genuine failure in recent audits is no-op repetition — detect it, don't loop it |
+| 9 | Risk-gated human approval | Per-click approval dialogs train users to rubber-stamp (the measured failure mode); approval is reserved for irreversible steps |
+| 10 | Traces are a first-class output | If a number can't be recomputed from a saved trace, it doesn't get reported |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U[User task] --> O[Orchestrator<br/>thin agent loop]
+    O --> P[Planner<br/>task decomposition]
+    P --> L[Constraint Ledger<br/>explicit, checkable]
+    O --> PER[Perception Service]
+    PER --> AX[Accessibility Tree<br/>macOS AX API]
+    PER --> VIS[Vision Fallback<br/>screenshot + grounding]
+    P --> G[Grounder<br/>target resolution]
+    AX --> G
+    VIS --> G
+    G --> SG[Safety Gate<br/>risk-gated approval]
+    SG --> AE[Action Executor]
+    AE --> MAC[macOS<br/>mouse · keyboard · apps<br/>files · sandboxed shell]
+    MAC --> PER
+    AE --> V[Verifier<br/>independent, state-based]
+    V -->|success criteria met| DONE[Task complete]
+    V -->|not met| O
+    O --> TR[Trace Recorder<br/>every step, replayable]
+    PER --> TR
+    AE --> TR
+    V --> TR
+    MP[Model Provider] -.->|planner / grounder / verifier calls| P
+    MP -.-> G
+    MP -.-> V
+    MP --> OL[Ollama — local open-weight<br/>Qwen-VL class · default]
+    MP --> API[Optional API model<br/>comparison arm only]
+```
+
+**Component responsibilities**
+
+- **Orchestrator** — the thin loop: perceive → plan → act → verify, with budgets (steps, time, no-progress window). Deliberately thin; hierarchy was removed in the strongest open design and gained ~13 points.
+- **Planner** — decomposes the task into steps with explicit success criteria per step.
+- **Perception Service** — returns a unified state view: the AX accessibility tree (elements, roles, labels, frames) plus a screenshot when the tree is insufficient.
+- **Grounder** — resolves a planned target ("the Export button") to exact coordinates or an AX element, using the tree first and a vision model only on fallback.
+- **Safety Gate** — classifies each action's risk; irreversible or external actions pause for human approval with full context (what, why, what changes).
+- **Action Executor** — performs AX actions, synthetic input, app control, file operations, and sandboxed shell commands; returns a state diff after every action.
+- **Verifier** — an independent check (separate prompt, state-based criteria) that must pass before a step or task is marked complete.
+- **Constraint Ledger** — every constraint from the task and every fact established mid-run, in a form the planner and verifier both read.
+- **Trace Recorder** — append-only log of the full run; the single source of truth for evaluation and for the paper.
+- **Model Provider** — one interface, two backends: local Ollama (default) and an optional API model. The loop never knows which brain is attached.
+
+## Agent workflow
+
+One task, end to end:
+
+```mermaid
+flowchart TD
+    A[Task received] --> B[Plan: steps + success criteria<br/>+ constraints to ledger]
+    B --> C[Perceive current state<br/>AX tree, screenshot if needed]
+    C --> D{Next step}
+    D --> E[Ground target<br/>AX first, vision fallback]
+    E --> F{Risk check}
+    F -->|routine| G[Execute action]
+    F -->|irreversible / external| H[Human approval<br/>with full context]
+    H -->|approved| G
+    H -->|denied| X[Stop, report why]
+    G --> I[Observe state diff]
+    I --> J{Progress?}
+    J -->|no progress detected| K[Replan or escalate<br/>never blind-retry]
+    K --> C
+    J -->|progress| L[Verify step criteria<br/>against machine state]
+    L -->|fail| K
+    L -->|pass| M{More steps?}
+    M -->|yes| C
+    M -->|no| N[Final verification<br/>whole-task criteria]
+    N -->|pass| O2[Done — trace sealed]
+    N -->|fail| K
+```
+
+The same run, as the components actually talk to each other:
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Orch as Orchestrator
+    participant Plan as Planner
+    participant Perc as Perception
+    participant Ground as Grounder
+    participant Gate as Safety Gate
+    participant Exec as Executor
+    participant Ver as Verifier
+    participant Trace as Trace Recorder
+
+    User->>Orch: task (natural language)
+    Orch->>Plan: decompose
+    Plan-->>Orch: steps + criteria + constraints
+    loop each step
+        Orch->>Perc: capture state
+        Perc-->>Orch: AX tree (+ screenshot on demand)
+        Orch->>Ground: resolve target
+        Ground-->>Orch: element / coordinates
+        Orch->>Gate: classify action risk
+        alt irreversible or external
+            Gate->>User: approval request (what / why / effect)
+            User-->>Gate: approve or deny
+        end
+        Orch->>Exec: perform action
+        Exec-->>Orch: result + state diff
+        Orch->>Ver: check step criteria vs state
+        Ver-->>Orch: pass / fail + evidence
+        Orch->>Trace: append step record
+    end
+    Orch->>Ver: final whole-task verification
+    Ver-->>Orch: verdict
+    Orch->>Trace: seal trace
+    Orch-->>User: result + evidence
+```
+
+Task lifecycle:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Planning
+    Planning --> Acting
+    Acting --> Verifying
+    Verifying --> Acting: criteria not yet met
+    Verifying --> AwaitingHuman: approval required
+    AwaitingHuman --> Acting: approved
+    AwaitingHuman --> Failed: denied
+    Acting --> Blocked: no progress / ambiguity
+    Blocked --> Acting: replan
+    Blocked --> NeedsHuman: cannot proceed safely
+    Verifying --> Completed: all criteria verified
+    Completed --> [*]
+    Failed --> [*]
+    NeedsHuman --> [*]
+```
+
+## Core classes (UML)
+
+```mermaid
+classDiagram
+    class Orchestrator {
+        +run(task) RunResult
+        -budget: Budget
+        -ledger: ConstraintLedger
+    }
+    class Planner {
+        +decompose(task, state) Plan
+    }
+    class PerceptionService {
+        +capture() StateView
+    }
+    class AXTreeProvider {
+        +tree() AXNode[]
+    }
+    class VisionProvider {
+        +screenshot() Image
+        +ground(image, target) Point
+    }
+    class Grounder {
+        +resolve(target, state) Target
+    }
+    class SafetyGate {
+        +classify(action) Risk
+        +requestApproval(action) Decision
+    }
+    class ActionExecutor {
+        +execute(action) StateDiff
+    }
+    class Verifier {
+        +check(criteria, state) Verdict
+    }
+    class ConstraintLedger {
+        +add(constraint)
+        +violations(state) List
+    }
+    class TraceRecorder {
+        +append(record)
+        +seal() Trace
+    }
+    class ModelProvider {
+        <<interface>>
+        +complete(messages) Response
+    }
+    class OllamaProvider
+    class APIProvider
+    ModelProvider <|.. OllamaProvider
+    ModelProvider <|.. APIProvider
+    Orchestrator --> Planner
+    Orchestrator --> PerceptionService
+    Orchestrator --> Grounder
+    Orchestrator --> SafetyGate
+    Orchestrator --> ActionExecutor
+    Orchestrator --> Verifier
+    Orchestrator --> ConstraintLedger
+    Orchestrator --> TraceRecorder
+    PerceptionService --> AXTreeProvider
+    PerceptionService --> VisionProvider
+    Planner --> ModelProvider
+    Grounder --> ModelProvider
+    Verifier --> ModelProvider
+```
+
+---
+
+## Where the frontier stands (published figures)
+
+Context for what "good" currently means — all proprietary frontier models, all vendor- or paper-reported, from the December 2026 teardown:
+
+```mermaid
+xychart-beta
+    title "OSWorld-Verified success rate (%) — published figures"
+    x-axis ["Claude 3.5 Sonnet, 2024", "Claude Sonnet 4.5, Sep 2025", "Human baseline, OSWorld"]
+    y-axis "Success %" 0 --> 100
+    bar [14.9, 61.4, 72.36]
+```
+
+| System | Open? | Local models? | Platform focus | Published reference point |
+|---|---|---|---|---|
+| Claude Computer Use | No | No | General desktop | 61.4% OSWorld-Verified (Sonnet 4.5) |
+| OpenAI CUA / Operator | No (Operator shut down Aug 2025) | No | Browser-first | 38.1% OSWorld at launch |
+| Google Mariner / Gemini CU | No (Mariner shut down May 2026) | No | Browser | 69.7% AndroidWorld (Gemini 2.5 CU) |
+| UI-TARS-2 | Weights open | Yes | General GUI | 73.3% AndroidWorld |
+| Agent S / S3 | Yes (Apache-2.0) | Possible | Desktop | Strong open baseline; used here as a comparator only |
+| Microsoft UFO² | Yes (MIT) | Possible | Windows only | A11y-first design DeskPilot adapts to macOS |
+| browser-use | Yes (MIT) | Possible | Browser only | Comparator for web tasks |
+| **DeskPilot** | **Yes** | **Yes — default** | **macOS first** | **To be measured by its own harness** |
+
+DeskPilot does not claim a row in the score table until its harness produces one. Its founding bet is different: on long, real tasks the best systems complete roughly a fifth of the work — the open problem is **reliability**, and reliability is a measurement discipline before it is a model.
+
+## Evaluation — the research instrument
+
+- **Task suite:** 30–50 real personal-workflow tasks on macOS (file management, document production, browser research, app workflows), each with **state-checked success criteria** — the checker reads the machine, not the transcript.
+- **Public anchor:** an OSWorld-Verified subset, run under the same harness, for comparability.
+- **Failure attribution:** every failed run is labeled with the MAST taxonomy, merged with the CUA-native categories from the 2026 literature (silent wrong-data saves, scoring errors, no-op repetition) — the taxonomy is validated, not reinvented.
+- **Intervention arms:** verifier on/off, constraint ledger on/off, no-progress detection on/off, approval policies — each measured **per failure mode**, so the paper can say which intervention fixes which failure, not just that "it helps."
+- **Model arms:** local open-weight models as the primary subject; one API frontier model through the identical loop as a dated reference.
+- **Numbers discipline:** every figure is computed by script from sealed traces; the scoring code ships with the data. A published audit found 15.3% of one benchmark's failure verdicts were themselves wrong — DeskPilot's checker is built and tested as carefully as its agent.
+
+## Safety model
+
+- Acts only on the owner's machines and accounts, in environments the owner designates.
+- Irreversible actions (delete, send, pay, publish) always pass the Safety Gate with a human decision.
+- Shell access is sandboxed to declared directories; every command is traced.
+- Local-first means screen content — the most sensitive data on a computer — never leaves the machine in the default configuration.
+- Full traces make every action auditable and replayable after the fact.
+
+## Repository layout (planned)
+
+```
+deskpilot/
+├── src/deskpilot/
+│   ├── orchestrator.py      # the thin agent loop
+│   ├── planner.py
+│   ├── perception/          # AX tree + vision providers
+│   ├── grounder.py
+│   ├── executor.py          # AX actions, input, sandboxed shell
+│   ├── verifier.py
+│   ├── ledger.py            # constraint ledger
+│   ├── safety.py            # risk gate + approvals
+│   ├── providers/           # ModelProvider: Ollama (default), API (optional)
+│   └── trace.py             # recorder + replay
+├── evals/
+│   ├── tasks/               # the personal-workflow task suite
+│   ├── harness.py           # runner + state-based checkers
+│   └── results/             # sealed traces + computed summaries
+├── tests/
+├── SPEC.md                  # binding design constraints
+├── TEARDOWN.md              # competitor teardown (Dec 2026)
+└── README.md
+```
+
+## Roadmap
+
+| Stage | Deliverable | Gate |
+|---|---|---|
+| 0 | Teardown + this design | ✅ Done (Dec 2026) |
+| 1 | Harness, trace format, replay tool, state-based checkers | Checker proven on hand-checked cases before any agent run counts |
+| 2 | Perception (AX-first + vision fallback) and executor on macOS | Drives real apps under trace |
+| 3 | Agent loop v1: planner/grounder split, ledger, verifier, safety gate | End-to-end tasks on the local model |
+| 4 | Evaluation campaign: own suite + OSWorld-Verified subset, failure labeling | Every number recomputed from sealed traces |
+| 5 | Intervention arms + model comparison arm | Per-failure-mode results table |
+| 6 | Public release + Paper 03 draft from eval exports | Paper numbers trace to exports only |
+
+## What DeskPilot is not
+
+- Not a wrapper: no Claude Desktop, no vendor computer-use tooling, no proprietary agent runtime — by explicit design constraint.
+- Not a leaderboard entry: public benchmarks are anchors, not the goal.
+- Not a model: DeskPilot trains nothing; it is the loop, the instruments, and the evidence around models that already exist.
+- Not Windows or browser-only: macOS desktop first, because that's the empty chair.
+
+## Research
+
+Paper 03 of the author's research program — *Where Computer-Use Agents Fail: A Failure-Attribution and Intervention Study on Real Desktop Workflows* — is written from this repository's evaluation exports, after the author's Papers 01 (multi-agent failure attribution) and 02 (MCP tool-poisoning defense bake-off). The teardown, spec, and audit trail for this project are kept in-repo (`TEARDOWN.md`, `SPEC.md`) so every design claim can be checked against its source.
+
+## License
+
+To be set at public release (open-source license; model weights under their own licenses — checked per model card before release).
+
+---
+
+*Design: December 2026 · Author: Linh Q. Truong (TheInnovationTech.com) · Built with an AI engineering partner; all claims verified against saved traces before publication.*

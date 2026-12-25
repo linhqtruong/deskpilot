@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.DS_Store
+dist/
+build/
+
+# Run outputs: traces and evaluations are produced per run and exported
+# deliberately (Paper 03 exports are reviewed before they are committed);
+# raw local run directories stay out of git.
+evals/results/*
+!evals/results/.gitkeep
+
+# Secrets: configuration comes from the environment; nothing secret is
+# ever committed to this repository.
+.env
+.env.*
+*.key
+*secret*
+credentials*
