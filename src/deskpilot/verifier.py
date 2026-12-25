@@ -16,11 +16,25 @@ Two implementations:
   in a small checkable grammar against the captured accessibility
   snapshot and the state view:
 
-  - ``element exists: <title>`` / ``element absent: <title>``
-  - ``value of <title> is <exact text>``
-  - ``value of <title> contains <text>``
+  - ``element exists: <reference>`` / ``element absent: <reference>``
+  - ``value of <reference> is <exact text>``
+  - ``value of <reference> contains <text>``
   - ``window title contains <text>``
   - ``frontmost app is <app name>``
+
+  An element ``<reference>`` is resolved by the shared resolution
+  service (:mod:`deskpilot.perception.resolution`) — the same
+  title-then-role resolution the grounder uses — never by a
+  title-only lookup of the verifier's own: a criterion that names
+  "the TextArea" and a plan step that targets "the TextArea" must
+  mean the same element. A reference that resolution refuses fails
+  the criterion, with the refusal as the recorded reason — except
+  ``element absent:``, where a clean non-resolution *is* the
+  verified absence (an ambiguous reference still fails: absence
+  cannot be verified against a reference that might name several
+  elements). Every verdict's reason records the resolution outcome
+  of each element criterion, so the trace can hold the criteria
+  resolution mix accountable exactly as it holds grounding's.
 
   A criterion in any other form *fails*, with the reason stated: a
   verdict that cannot be grounded in the state is a failed verdict,
@@ -39,7 +53,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from deskpilot.perception.elements import AXSnapshot, normalise_text
+from deskpilot.perception.elements import AXElement, AXSnapshot, normalise_text
+from deskpilot.perception.resolution import (
+    RESOLUTION_REFUSED_UNRESOLVED,
+    ResolutionRefused,
+    resolve_element,
+)
 from deskpilot.providers.base import ChatMessage, parse_json_object
 from deskpilot.types import StateView, Verdict
 
@@ -90,27 +109,39 @@ class StateVerifier:
         snapshot = self._backend.last_snapshot() if self._backend is not None else None
         evidence: list[str] = []
         failures: list[str] = []
+        resolution_tokens: list[str] = []
         for criterion in criteria:
-            ok, line = self._check_one(criterion, state, snapshot)
+            ok, line, token = self._check_one(criterion, state, snapshot)
             evidence.append(line)
+            if token is not None:
+                resolution_tokens.append(token)
             if not ok:
                 failures.append(line)
+        joined = ", ".join(resolution_tokens) if resolution_tokens else "none"
+        suffix = f" (criteria resolution: {joined})"
         if failures:
             return Verdict(
                 passed=False,
                 evidence=tuple(evidence),
-                reason=f"{len(failures)} of {len(criteria)} criteria unmet: {failures[0]}",
+                reason=f"{len(failures)} of {len(criteria)} criteria unmet: {failures[0]}{suffix}",
             )
         return Verdict(
             passed=True,
             evidence=tuple(evidence),
-            reason=f"all {len(criteria)} criteria verified against the captured state",
+            reason=f"all {len(criteria)} criteria verified against the captured state{suffix}",
         )
 
     def _check_one(
         self, criterion: str, state: StateView, snapshot: AXSnapshot | None
-    ) -> tuple[bool, str]:
-        """Check one criterion; return (passed, evidence line)."""
+    ) -> tuple[bool, str, str | None]:
+        """Check one criterion; return (passed, evidence line, resolution token).
+
+        The token is the shared resolver's outcome path for criteria
+        that name an element (``"title"`` / ``"role"`` /
+        ``"refused-ambiguous"`` / ``"refused-unresolved"``), ``None``
+        for criteria that name no element or cannot be resolved at
+        all (no snapshot, an unparseable criterion).
+        """
         text = criterion.strip()
         lowered = text.lower()
         if lowered.startswith("element exists:"):
@@ -125,37 +156,67 @@ class StateVerifier:
             expected = text[len("window title contains ") :].strip()
             title = state.window_title or ""
             if expected.lower() in title.lower():
-                return True, f"window title {title!r} contains {expected!r}"
-            return False, f"window title {title!r} does not contain {expected!r}"
+                return True, f"window title {title!r} contains {expected!r}", None
+            return False, f"window title {title!r} does not contain {expected!r}", None
         if lowered.startswith("frontmost app is "):
             expected = text[len("frontmost app is ") :].strip()
             app = state.frontmost_app or ""
             if normalise_text(app) == normalise_text(expected):
-                return True, f"frontmost app is {app!r}"
-            return False, f"frontmost app is {app!r}, not {expected!r}"
-        return False, f"criterion {criterion!r} is not in a checkable form"
+                return True, f"frontmost app is {app!r}", None
+            return False, f"frontmost app is {app!r}, not {expected!r}", None
+        return False, f"criterion {criterion!r} is not in a checkable form", None
+
+    @staticmethod
+    def _describe(element: AXElement, path: str) -> str:
+        """How an evidence line names a resolved element and its path."""
+        return f"resolved via {path}: {element.role} {element.title!r} at {element.handle}"
 
     @staticmethod
     def _element_check(
-        snapshot: AXSnapshot | None, title: str, *, want_present: bool
-    ) -> tuple[bool, str]:
-        """Check an element-exists / element-absent criterion."""
+        snapshot: AXSnapshot | None, reference: str, *, want_present: bool
+    ) -> tuple[bool, str, str | None]:
+        """Check an element-exists / element-absent criterion.
+
+        The reference resolves through the shared resolver. For
+        ``element absent:``, a clean non-resolution verifies the
+        absence; an ambiguous reference fails the criterion, because
+        absence cannot be verified against a reference that might
+        name several elements (fail-closed).
+        """
         if snapshot is None:
-            return False, f"element criterion for {title!r} cannot be checked: no snapshot"
-        found = any(
-            normalise_text(element.title) == normalise_text(title) for element in snapshot.elements
-        )
+            return (
+                False,
+                f"element criterion for {reference!r} cannot be checked: no snapshot",
+                None,
+            )
+        try:
+            resolved = resolve_element(snapshot, reference)
+        except ResolutionRefused as refused:
+            token = refused.resolution_path
+            if not want_present and token == RESOLUTION_REFUSED_UNRESOLVED:
+                return (
+                    True,
+                    f"element {reference!r} is absent (no element resolves the reference)",
+                    token,
+                )
+            return (
+                False,
+                f"element reference {reference!r} did not resolve ({token}): {refused}",
+                token,
+            )
+        element, path = resolved.element, resolved.resolution_path
+        described = StateVerifier._describe(element, path)
         if want_present:
-            if found:
-                return True, f"element {title!r} is present"
-            return False, f"element {title!r} is not present"
-        if found:
-            return False, f"element {title!r} is present but must be absent"
-        return True, f"element {title!r} is absent"
+            return True, f"element {reference!r} is present ({described})", path
+        return (
+            False,
+            f"element {reference!r} is present but must be absent ({described})",
+            path,
+        )
 
     @staticmethod
-    def _value_check(rest: str, snapshot: AXSnapshot | None) -> tuple[bool, str]:
-        """Check a ``value of <title> is/contains <text>`` criterion."""
+    def _value_check(rest: str, snapshot: AXSnapshot | None) -> tuple[bool, str, str | None]:
+        """Check a ``value of <reference> is/contains <text>`` criterion."""
         title = expected = ""
         contains = False
         for separator, is_contains in ((" contains ", True), (" is ", False)):
@@ -164,29 +225,34 @@ class StateVerifier:
                 contains = is_contains
                 break
         if not title:
-            return False, f"criterion 'value of {rest}' is not in a checkable form"
+            return False, f"criterion 'value of {rest}' is not in a checkable form", None
         title = title.strip()
         expected = expected.strip()
         if snapshot is None:
-            return False, f"value criterion for {title!r} cannot be checked: no snapshot"
-        element = next(
-            (
-                candidate
-                for candidate in snapshot.elements
-                if normalise_text(candidate.title) == normalise_text(title)
-            ),
-            None,
-        )
-        if element is None:
-            return False, f"no element titled {title!r} to read a value from"
+            return False, f"value criterion for {title!r} cannot be checked: no snapshot", None
+        try:
+            resolved = resolve_element(snapshot, title)
+        except ResolutionRefused as refused:
+            token = refused.resolution_path
+            return (
+                False,
+                f"element reference {title!r} did not resolve ({token}): {refused}",
+                token,
+            )
+        element, path = resolved.element, resolved.resolution_path
+        described = StateVerifier._describe(element, path)
         value = element.value or ""
         if contains:
             if expected.lower() in value.lower():
-                return True, f"value of {title!r} contains {expected!r}"
-            return False, f"value of {title!r} is {value!r}, lacking {expected!r}"
+                return True, f"value of {title!r} contains {expected!r} ({described})", path
+            return (
+                False,
+                f"value of {title!r} is {value!r}, lacking {expected!r} ({described})",
+                path,
+            )
         if value.strip() == expected:
-            return True, f"value of {title!r} is {expected!r}"
-        return False, f"value of {title!r} is {value!r}, not {expected!r}"
+            return True, f"value of {title!r} is {expected!r} ({described})", path
+        return False, f"value of {title!r} is {value!r}, not {expected!r} ({described})", path
 
 
 _SYSTEM_PROMPT = """\

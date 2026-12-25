@@ -283,6 +283,13 @@ class GroundedTarget:
     ``"role"`` for a role resolution — so the trace can hold the
     resolution mix accountable. Layers that do not resolve by
     description matching (vision) leave it ``None``.
+
+    ``element_actions`` carries the action names the resolved
+    accessibility element offers (``"AXPress"``, ``"AXShowMenu"``,
+    …), so the loop can refuse a planned action the element does
+    not offer *before* executing it. It is ``None`` when the target
+    did not resolve against an element (vision) — the offers are
+    then unknown, not empty.
     """
 
     description: str
@@ -292,6 +299,7 @@ class GroundedTarget:
     y: int | None = None
     confidence: float | None = None
     resolution_path: str | None = None
+    element_actions: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)

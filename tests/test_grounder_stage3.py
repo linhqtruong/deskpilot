@@ -263,3 +263,46 @@ def test_layered_grounder_does_not_fall_back_without_a_screenshot(tmp_path):
     layered = LayeredGrounder(AXGrounder(backend), VisionGrounder(vision))
     with pytest.raises(GroundingError, match="no accessibility element matches"):
         layered.resolve("the Print button", _state(backend))
+
+
+# -- AXGrounder window context + specificity (Stage 3 resolution unification) -----
+
+
+def _notes_backend() -> FakeAXBackend:
+    """The smoke's notes world: window "Demo Notes", body, Save, status."""
+    body = FakeAXNode(role="AXTextArea", title="Note body", value="")
+    save = FakeAXNode(
+        role="AXButton", title="Save", actions=("AXPress",), frame=(10.0, 40.0, 60.0, 24.0)
+    )
+    status = FakeAXNode(role="AXStaticText", title="Status", value="Not saved")
+    window = FakeAXNode(role="AXWindow", title="Demo Notes", children=[body, save, status])
+    return FakeAXBackend(window, app_name="DemoNotes", window_title="Demo Notes")
+
+
+def test_ax_grounder_window_context_names_the_snapshot_not_an_element():
+    backend = _notes_backend()
+    state = _state(backend)
+    grounder = AXGrounder(backend)
+    # Generation 3 bound this description to the window element
+    # itself and set the window's value four times.
+    target = grounder.resolve("the TextArea in the Demo Notes window", state)
+    assert target.ax_path == "w/0"
+    assert target.resolution_path == "role"
+    target = grounder.resolve("the Note body in the Demo Notes window", state)
+    assert target.ax_path == "w/0"
+    assert target.resolution_path == "title"
+
+
+def test_ax_grounder_containment_never_lets_the_window_root_win():
+    backend = _notes_backend()
+    target = AXGrounder(backend).resolve("the Demo Notes note body", _state(backend))
+    assert target.ax_path == "w/0"
+
+
+def test_ax_grounder_carries_the_resolved_elements_offered_actions():
+    backend = _notes_backend()
+    state = _state(backend)
+    grounder = AXGrounder(backend)
+    assert grounder.resolve("the Save button", state).element_actions == ("AXPress",)
+    # The status text offers no actions — the fact Fix B checks.
+    assert grounder.resolve("the StaticText element", state).element_actions == ()

@@ -153,3 +153,66 @@ def test_model_verifier_fails_an_empty_criterion_list_without_calling():
     verdict = ModelVerifier(provider).verify([], StateView(ax_revision=1))
     assert not verdict.passed
     assert provider.calls == []
+
+
+# -- StateVerifier criteria resolution (shared resolver, Stage 3) ------------------
+
+
+def _two_button_backend() -> FakeAXBackend:
+    body = FakeAXNode(role="AXTextArea", title="Note body", value="hello")
+    save = FakeAXNode(role="AXButton", title="Save", actions=("AXPress",))
+    delete = FakeAXNode(role="AXButton", title="Delete", actions=("AXPress",))
+    window = FakeAXNode(role="AXWindow", title="Demo Notes", children=[body, save, delete])
+    return FakeAXBackend(window, app_name="DemoNotes", window_title="Demo Notes")
+
+
+def test_state_verifier_resolves_criteria_elements_by_role():
+    # The generation-3 gate defect: the model's criteria name the
+    # element by role ("the TextArea") and a title-only gate refused
+    # work that was in fact done. The criterion now resolves through
+    # the same resolver the grounder uses.
+    backend = _backend()
+    verdict = StateVerifier(backend).verify(
+        ["value of the TextArea is hello from stage 3"], _state(backend)
+    )
+    assert verdict.passed
+    assert "resolved via role" in verdict.evidence[0]
+    assert "criteria resolution: role" in verdict.reason
+
+
+def test_state_verifier_records_title_resolution_for_title_criteria():
+    backend = _backend()
+    verdict = StateVerifier(backend).verify(
+        ["value of Note body is hello from stage 3"], _state(backend)
+    )
+    assert verdict.passed
+    assert "criteria resolution: title" in verdict.reason
+
+
+def test_state_verifier_fails_an_unresolvable_value_reference_with_its_reason():
+    backend = _backend()
+    verdict = StateVerifier(backend).verify(["value of the Email button is x"], _state(backend))
+    assert not verdict.passed
+    assert "did not resolve (refused-unresolved)" in verdict.evidence[0]
+
+
+def test_state_verifier_fails_closed_on_an_ambiguous_reference():
+    backend = _two_button_backend()
+    state = _state(backend)
+    verifier = StateVerifier(backend)
+    for criterion in (
+        "element exists: the button",
+        "value of the button is x",
+        # Absence cannot be verified against an ambiguous reference.
+        "element absent: the button",
+    ):
+        verdict = verifier.verify([criterion], state)
+        assert not verdict.passed, criterion
+        assert "refused-ambiguous" in verdict.evidence[0]
+
+
+def test_state_verifier_absent_passes_on_a_clean_non_resolution():
+    backend = _two_button_backend()
+    verdict = StateVerifier(backend).verify(["element absent: the Email button"], _state(backend))
+    assert verdict.passed
+    assert "no element resolves the reference" in verdict.evidence[0]
