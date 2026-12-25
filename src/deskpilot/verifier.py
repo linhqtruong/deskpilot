@@ -39,6 +39,27 @@ Two implementations:
   A criterion in any other form *fails*, with the reason stated: a
   verdict that cannot be grounded in the state is a failed verdict,
   not a passed one. So is an empty criterion list.
+
+  Criteria also have a *form*, classified by
+  :func:`classify_criterion` independently of whether they hold:
+  positive state assertions (an element exists, a value reads as
+  stated, the window title or frontmost app is as named), absence
+  assertions (``element absent:``), and uncheckable text. The
+  finish gate's **criteria-sufficiency rule** rests on the
+  distinction, and is enforced by the orchestrator at the gate: a
+  plan whose criteria contain *no* positive state assertion may
+  not be certified a success, however faithfully those criteria
+  check out — absence-only criteria can all hold in a world where
+  the task's effect never happened. (Stage 3 live-model smoke,
+  generation 4: a broken-Save world closed as a success because
+  the only save-related criterion tested that no
+  delete-confirmation dialog was present; no criterion in the run
+  tested savedness.) The tension is deliberate and documented,
+  here and in the README's taxonomy notes: a task whose
+  legitimate success is a pure absence — a delete — must still
+  carry one positive assertion about a task-referent state, such
+  as the post-state of the deleted item's container or parent,
+  rather than certify on the absence alone.
 - :class:`ModelVerifier` asks a model through the provider seam and
   parses a strict JSON verdict. It judges from the state's *evidence
   view* (:meth:`~deskpilot.perception.elements.AXSnapshot.evidence`):
@@ -51,6 +72,7 @@ Two implementations:
 
 from __future__ import annotations
 
+import enum
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from deskpilot.perception.elements import AXElement, AXSnapshot, normalise_text
@@ -67,6 +89,85 @@ if TYPE_CHECKING:
 
     from deskpilot.perception.ax import AXBackend
     from deskpilot.providers.base import ModelProvider
+
+
+class CriterionForm(enum.Enum):
+    """The form of a plan criterion, by what it asserts about state.
+
+    The classification is purely syntactic — it mirrors the
+    :class:`StateVerifier` grammar branch for branch — and says
+    nothing about whether the criterion *holds*, only about what
+    kind of evidence it demands:
+
+    - ``POSITIVE``: the criterion asserts a state fact — an element
+      exists, a value reads as stated, the window title contains
+      the named text, the frontmost app is the named app. A passing
+      positive criterion is evidence that something the plan set
+      out to bring about is actually there.
+    - ``ABSENCE``: the criterion asserts a non-existence
+      (``element absent:``). A passing absence criterion is
+      evidence only that something is *not* there — never that the
+      task's effect happened.
+    - ``UNCHECKABLE``: outside the grammar entirely; the state
+      verifier fails it on sight, and it is evidence of nothing.
+    """
+
+    POSITIVE = "positive"
+    ABSENCE = "absence"
+    UNCHECKABLE = "uncheckable"
+
+
+def _parse_value_criterion(rest: str) -> tuple[str, str, bool] | None:
+    """Parse the tail of a ``value of`` criterion.
+
+    ``rest`` is the text after ``"value of "``; returns
+    ``(reference, expected, contains)`` or ``None`` when the tail
+    is not in a checkable form. Shared by the state verifier's
+    value check and the form classifier, so the two can never
+    disagree about what a value criterion is.
+    """
+    for separator, is_contains in ((" contains ", True), (" is ", False)):
+        if separator in rest:
+            title, expected = rest.split(separator, 1)
+            if not title:
+                return None
+            return title.strip(), expected.strip(), is_contains
+    return None
+
+
+def classify_criterion(criterion: str) -> CriterionForm:
+    """Classify one plan criterion by form (see :class:`CriterionForm`).
+
+    The dispatch mirrors :meth:`StateVerifier._check_one` prefix
+    for prefix, so a criterion's form is always the branch the
+    deterministic verifier would judge it under.
+    """
+    text = criterion.strip()
+    lowered = text.lower()
+    if lowered.startswith("element exists:"):
+        return CriterionForm.POSITIVE
+    if lowered.startswith("element absent:"):
+        return CriterionForm.ABSENCE
+    if lowered.startswith("value of "):
+        parsed = _parse_value_criterion(text[len("value of ") :])
+        return CriterionForm.POSITIVE if parsed is not None else CriterionForm.UNCHECKABLE
+    if lowered.startswith("window title contains "):
+        return CriterionForm.POSITIVE
+    if lowered.startswith("frontmost app is "):
+        return CriterionForm.POSITIVE
+    return CriterionForm.UNCHECKABLE
+
+
+def criteria_mix(criteria: Sequence[str]) -> dict[str, int]:
+    """Count ``criteria`` by form: a plan's (or a run's) criteria mix.
+
+    Always carries all three forms, zero-filled, so summaries can
+    diff mixes across runs without key juggling.
+    """
+    mix = {form.value: 0 for form in CriterionForm}
+    for criterion in criteria:
+        mix[classify_criterion(criterion).value] += 1
+    return mix
 
 
 @runtime_checkable
@@ -217,17 +318,10 @@ class StateVerifier:
     @staticmethod
     def _value_check(rest: str, snapshot: AXSnapshot | None) -> tuple[bool, str, str | None]:
         """Check a ``value of <reference> is/contains <text>`` criterion."""
-        title = expected = ""
-        contains = False
-        for separator, is_contains in ((" contains ", True), (" is ", False)):
-            if separator in rest:
-                title, expected = rest.split(separator, 1)
-                contains = is_contains
-                break
-        if not title:
+        parsed = _parse_value_criterion(rest)
+        if parsed is None:
             return False, f"criterion 'value of {rest}' is not in a checkable form", None
-        title = title.strip()
-        expected = expected.strip()
+        title, expected, contains = parsed
         if snapshot is None:
             return False, f"value criterion for {title!r} cannot be checked: no snapshot", None
         try:
@@ -333,7 +427,10 @@ class ModelVerifier:
 
 
 __all__ = [
+    "CriterionForm",
     "ModelVerifier",
     "StateVerifier",
     "Verifier",
+    "classify_criterion",
+    "criteria_mix",
 ]

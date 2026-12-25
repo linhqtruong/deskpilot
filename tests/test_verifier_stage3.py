@@ -12,7 +12,13 @@ from deskpilot.perception.fake import FakeAXBackend, FakeAXNode
 from deskpilot.providers.base import ModelCapabilities
 from deskpilot.providers.fake import FakeProvider
 from deskpilot.types import StateView
-from deskpilot.verifier import ModelVerifier, StateVerifier
+from deskpilot.verifier import (
+    CriterionForm,
+    ModelVerifier,
+    StateVerifier,
+    classify_criterion,
+    criteria_mix,
+)
 
 CAPS = ModelCapabilities(
     model_id="fake-judge",
@@ -216,3 +222,44 @@ def test_state_verifier_absent_passes_on_a_clean_non_resolution():
     verdict = StateVerifier(backend).verify(["element absent: the Email button"], _state(backend))
     assert verdict.passed
     assert "no element resolves the reference" in verdict.evidence[0]
+
+
+# -- Criterion classification ----------------------------------------------------
+
+
+def test_classify_criterion_by_form():
+    # The classification mirrors the state verifier's grammar branch
+    # for branch: the form of a criterion is the branch the
+    # deterministic verifier would judge it under.
+    cases = [
+        ("element exists: Save button", CriterionForm.POSITIVE),
+        ("element exists: the TextArea", CriterionForm.POSITIVE),
+        ("Element Exists: Save", CriterionForm.POSITIVE),
+        ("element absent: Delete confirmation", CriterionForm.ABSENCE),
+        ("value of Note body is hello from stage 3", CriterionForm.POSITIVE),
+        ("value of the TextArea contains hello", CriterionForm.POSITIVE),
+        ("window title contains Demo Notes", CriterionForm.POSITIVE),
+        ("frontmost app is DemoNotes", CriterionForm.POSITIVE),
+        # A value criterion with no is/contains tail is not in a
+        # checkable form at all — uncheckable, not positive.
+        ("value of Note body", CriterionForm.UNCHECKABLE),
+        ("value of  is x", CriterionForm.UNCHECKABLE),
+        # Free-form text is outside the grammar.
+        ("the note is saved", CriterionForm.UNCHECKABLE),
+        ("", CriterionForm.UNCHECKABLE),
+    ]
+    for criterion, expected in cases:
+        assert classify_criterion(criterion) is expected, criterion
+
+
+def test_criteria_mix_counts_by_form_zero_filled():
+    mix = criteria_mix(
+        [
+            "value of Note body is hello",
+            "element absent: Delete confirmation",
+            "element absent: Draft banner",
+            "the note got saved somehow",
+        ]
+    )
+    assert mix == {"positive": 1, "absence": 2, "uncheckable": 1}
+    assert criteria_mix(()) == {"positive": 0, "absence": 0, "uncheckable": 0}

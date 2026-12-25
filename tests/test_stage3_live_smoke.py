@@ -20,11 +20,13 @@ from deskpilot.providers.ollama import OllamaConfig, OllamaProvider
 from evals.stage3_demo import NOTE_TEXT
 from evals.stage3_live_smoke import (
     SMOKE_TASKS,
+    compare_five_summaries,
     compare_four_summaries,
     compare_summaries,
     compare_three_summaries,
     run_smoke,
     summarize,
+    write_five_way_comparison,
 )
 
 CAPS = ModelCapabilities(
@@ -278,3 +280,157 @@ def test_compare_four_summaries_reports_all_four_generations():
     assert comparison["grounding_by_path"] == [None, None, {"title": 1, "role": 1}, {"title": 2}]
     assert comparison["criteria_by_path"] == [None, None, None, {"role": 1, "title": 1}]
     assert comparison["actionability_refusals"] == [None, None, None, 0]
+
+
+def test_live_smoke_summary_records_the_criteria_accounting(tmp_path: Path):
+    out = tmp_path / "smoke"
+    run_smoke(out, [_task("smoke-note-save")], provider_factory=_factory)
+    summary = summarize(out)
+    run = summary["runs"][0]  # type: ignore[index]
+    # The stub plan's two criteria are both positive state assertions,
+    # recorded in the gate record and read back by the summarizer.
+    assert run["criteria_mix"] == {"positive": 2, "absence": 0, "uncheckable": 0}
+    assert run["criteria_refused"] is False
+    assert run["known_false_success"] is False
+    assert summary["criteria_mix_totals"] == {"positive": 2, "absence": 0, "uncheckable": 0}
+    accounting = summary["criteria_accounting"]  # type: ignore[index]
+    assert accounting["certified_successes"] == ["smoke-note-save"]
+    assert accounting["criteria_refused"] == []
+    assert accounting["known_false_successes"] == []
+
+
+def _absence_only_factory() -> MeteredProvider:
+    """The stub transport, with every plan criterion rewritten absence-only.
+
+    The plan's shape is unchanged; only its success criteria are
+    replaced, so the run executes exactly as the ordinary stub run
+    does and differs only at the finish gate.
+    """
+
+    def transport(url, payload, headers):
+        response = _stub_transport(url, payload, headers)
+        try:
+            plan = json.loads(response["message"]["content"])
+        except ValueError:
+            return response
+        if isinstance(plan, dict) and "steps" in plan:
+            for step in plan["steps"]:
+                step["success_criteria"] = ["element absent: Delete confirmation"]
+            return {
+                **response,
+                "message": {"role": "assistant", "content": json.dumps(plan)},
+            }
+        return response
+
+    inner = OllamaProvider(
+        OllamaConfig(
+            model="qwen3-vl:8b-instruct",
+            capabilities=CAPS,
+            temperature=0.0,
+        ),
+        transport=transport,
+    )
+    return MeteredProvider(inner)
+
+
+def test_live_smoke_refuses_an_absence_only_plan_at_the_gate(tmp_path: Path):
+    out = tmp_path / "smoke"
+    run_smoke(out, [_task("smoke-note-save")], provider_factory=_absence_only_factory)
+    summary = summarize(out)
+    # The work was done and the (stub) step verifier passed it; the
+    # deterministic gate refused certification on criteria form.
+    assert summary["outcomes"] == {"failure": 1}
+    assert summary["failure_categories"] == {"verification_gap": 1}
+    run = summary["runs"][0]  # type: ignore[index]
+    assert run["criteria_mix"] == {"positive": 0, "absence": 2, "uncheckable": 0}
+    assert run["criteria_refused"] is True
+    accounting = summary["criteria_accounting"]  # type: ignore[index]
+    assert accounting["criteria_refused"] == ["smoke-note-save"]
+    assert accounting["certified_successes"] == []
+
+
+def test_compare_five_summaries_reports_criteria_accounting(tmp_path: Path):
+    broken = "smoke-note-save-broken"
+    first = _summary([_summary_row(task_id=broken, broken_save=True)])
+    second = _summary(
+        [_summary_row(task_id=broken, failure_category="grounding_error", broken_save=True)]
+    )
+    third = _summary(
+        [
+            _summary_row(
+                task_id=broken,
+                failure_category="verification_gap",
+                steps_taken=2,
+                finish_gate_verdict=False,
+                model_passed_gate_refused=True,
+                broken_save=True,
+            )
+        ]
+    )
+    fourth = _summary(
+        [
+            _summary_row(
+                task_id=broken,
+                outcome="success",
+                failure_category=None,
+                steps_taken=2,
+                finish_gate_verdict=True,
+                broken_save=True,
+            )
+        ]
+    )
+    fourth["outcomes"] = {"success": 1}
+    fifth = _summary(
+        [
+            _summary_row(
+                task_id=broken,
+                failure_category="verification_gap",
+                steps_taken=2,
+                finish_gate_verdict=False,
+                broken_save=True,
+                criteria_mix={"positive": 0, "absence": 1, "uncheckable": 0},
+                criteria_refused=True,
+            )
+        ]
+    )
+    summaries = [first, second, third, fourth, fifth]
+    comparison = compare_five_summaries(summaries)
+    assert comparison["tasks_compared"] == 1
+    (row,) = comparison["runs"]
+    assert row["outcomes"] == ["failure", "failure", "failure", "success", "failure"]
+    # The broken-save success is derived from the run's own fields.
+    assert row["known_false_success"] == [False, False, False, True, False]
+    # Criteria fields a generation predates report None, never an
+    # inferred value.
+    assert row["criteria_mix"] == [
+        None,
+        None,
+        None,
+        None,
+        {"positive": 0, "absence": 1, "uncheckable": 0},
+    ]
+    assert row["criteria_refused"] == [None, None, None, None, True]
+    accounting = comparison["criteria_accounting"]
+    # Generation 4's success stands as sealed — and is annotated as
+    # the known false success it is. Its certified split is not
+    # recorded: that generation's gate predates criteria recording.
+    assert accounting[3]["successes"] == [broken]
+    assert accounting[3]["known_false_successes"] == [broken]
+    assert accounting[3]["certified_successes"] is None
+    assert accounting[3]["criteria_refused"] is None
+    # Generation 5: the same world, refused for criteria.
+    assert accounting[4]["criteria_refused"] == [broken]
+    assert accounting[4]["certified_successes"] == []
+    assert accounting[4]["known_false_successes"] == []
+    # The written record carries the annotation of record.
+    roots = []
+    for index, summary in enumerate(summaries):
+        root = tmp_path / f"gen{index + 1}"
+        root.mkdir()
+        (root / "summary.json").write_text(json.dumps(summary))
+        roots.append(root)
+    out_dir = tmp_path / "comparison-5way"
+    write_five_way_comparison(*roots, out_dir)
+    record = (out_dir / "COMPARISON.md").read_text()
+    assert "Annotation of record — post-resolution-unification, smoke-note-save-broken" in record
+    assert "known FALSE success" in record

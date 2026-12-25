@@ -25,6 +25,7 @@ reads the meter files; no number in it is computed by hand.
     python -m evals.stage3_live_smoke --summarize-only
     python -m evals.stage3_live_smoke --three-way OLD MID NEW   # compare three runs
     python -m evals.stage3_live_smoke --four-way A B C D        # compare four runs
+    python -m evals.stage3_live_smoke --five-way A B C D E      # compare five runs
 
 Results land in ``evals/results/stage3-live-smoke/`` (git-ignored,
 per the repo's results convention); the generated ``SUMMARY.md`` and
@@ -264,6 +265,33 @@ def _criteria_paths(gate_reason: str | None) -> dict[str, int] | None:
     return dict(Counter(token for token in tokens if token and token != "none"))
 
 
+_CRITERIA_MIX_RE = re.compile(r"\(criteria mix: positive=(\d+), absence=(\d+), uncheckable=(\d+)\)")
+"""The finish gate's recorded criteria mix, in its verdict reason."""
+
+_CRITERIA_INSUFFICIENCY_MARKER = "criteria insufficiency:"
+"""The gate's criteria-sufficiency refusal, named in its verdict reason."""
+
+
+def _criteria_mix_from_reason(gate_reason: str | None) -> dict[str, int] | None:
+    """The gate verdict's criteria mix, as counts by criterion form.
+
+    The finish gate classifies every plan criterion it judged and
+    records the mix in its verdict reason (``"(criteria mix:
+    positive=1, absence=1, uncheckable=0)"``); this reads it back
+    out of the sealed trace. ``None`` when the gate record carries
+    no such record (a generation whose gate predates criteria-mix
+    recording, or a run that never reached the gate) — stated,
+    never inferred.
+    """
+    if not gate_reason:
+        return None
+    match = _CRITERIA_MIX_RE.search(gate_reason)
+    if match is None:
+        return None
+    positive, absence, uncheckable = (int(group) for group in match.groups())
+    return {"positive": positive, "absence": absence, "uncheckable": uncheckable}
+
+
 def summarize(out_root: Path) -> dict[str, object]:
     """Compute the smoke summary from the sealed traces and meter files.
 
@@ -278,6 +306,11 @@ def summarize(out_root: Path) -> dict[str, object]:
     grounding_path_totals: Counter[str] = Counter()
     criteria_path_totals: Counter[str] = Counter()
     criteria_paths_recorded = 0
+    criteria_mix_totals: Counter[str] = Counter()
+    criteria_mixes_recorded = 0
+    certified_successes: list[str] = []
+    criteria_refused_runs: list[str] = []
+    known_false_successes: list[str] = []
     total_actionability_refusals = 0
     refused_by_gate: list[str] = []
     refused_by_model: list[str] = []
@@ -314,6 +347,13 @@ def summarize(out_root: Path) -> dict[str, object]:
         )
         step_verdicts = [s.verdict_passed for s in action_records]
         gate_verdict = gate_records[-1].verdict_passed if gate_records else None
+        gate_reason = gate_records[-1].verdict_reason if gate_records else None
+        run_criteria_mix = _criteria_mix_from_reason(gate_reason)
+        criteria_refused = bool(
+            gate_verdict is False
+            and gate_reason is not None
+            and _CRITERIA_INSUFFICIENCY_MARKER in gate_reason
+        )
         model_passed_gate_refused = bool(
             gate_verdict is False and action_records and all(v is True for v in step_verdicts)
         )
@@ -335,6 +375,20 @@ def summarize(out_root: Path) -> dict[str, object]:
         if criteria_by_path is not None:
             criteria_path_totals.update(criteria_by_path)
             criteria_paths_recorded += 1
+        if run_criteria_mix is not None:
+            criteria_mix_totals.update(run_criteria_mix)
+            criteria_mixes_recorded += 1
+        if (
+            outcome_value == "success"
+            and run_criteria_mix is not None
+            and run_criteria_mix["positive"] >= 1
+        ):
+            certified_successes.append(trace.header.task_id)
+        if criteria_refused:
+            criteria_refused_runs.append(trace.header.task_id)
+        known_false_success = bool(meter["broken_save"]) and outcome_value == "success"
+        if known_false_success:
+            known_false_successes.append(trace.header.task_id)
         total_actionability_refusals += actionability_refusals
         if model_passed_gate_refused:
             refused_by_gate.append(trace.header.task_id)
@@ -376,6 +430,9 @@ def summarize(out_root: Path) -> dict[str, object]:
                 "grounding_failures": grounding_failures,
                 "actionability_refusals": actionability_refusals,
                 "criteria_by_path": criteria_by_path,
+                "criteria_mix": run_criteria_mix,
+                "criteria_refused": criteria_refused,
+                "known_false_success": known_false_success,
                 "step_verdicts_passed": sum(1 for v in step_verdicts if v is True),
                 "step_verdicts_failed": sum(1 for v in step_verdicts if v is False),
                 "finish_gate_verdict": gate_verdict,
@@ -400,6 +457,12 @@ def summarize(out_root: Path) -> dict[str, object]:
         "grounding_failures": total_grounding_failures,
         "actionability_refusals": total_actionability_refusals,
         "criteria_by_path": dict(criteria_path_totals) if criteria_paths_recorded else None,
+        "criteria_mix_totals": dict(criteria_mix_totals) if criteria_mixes_recorded else None,
+        "criteria_accounting": {
+            "certified_successes": certified_successes,
+            "criteria_refused": criteria_refused_runs,
+            "known_false_successes": known_false_successes,
+        },
         "disagreements": {
             "model_passed_gate_refused": refused_by_gate,
             "model_refused_gate_passed": refused_by_model,
@@ -690,6 +753,348 @@ def write_four_way_comparison(
     (out_dir / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
     (out_dir / "COMPARISON.md").write_text(_render_four_way_markdown(comparison))
     return comparison
+
+
+FIVE_WAY_LABELS = (
+    "original smoke",
+    "post-intervention",
+    "post-grounder-fix",
+    "post-resolution-unification",
+    "post-criteria-sufficiency",
+)
+"""Generation labels for the five-way comparison, oldest first."""
+
+
+def _known_false_success(run: dict[str, object]) -> bool:
+    """A success claim the run's own artefacts prove false.
+
+    The broken-save world's Save never persists the note, so a
+    success claim for its task is false by the world's construction
+    — the pattern the Stage 1 harness checkers established. Derived
+    from the run row's own fields (the meter's broken-save flag and
+    the sealed outcome), never asserted by hand.
+    """
+    return bool(run.get("broken_save")) and run.get("outcome") == "success"
+
+
+def _run_mix_positive(run: dict[str, object]) -> int | None:
+    """A run's recorded positive-criteria count, or None if unrecorded."""
+    mix = run.get("criteria_mix")
+    if not isinstance(mix, dict):
+        return None
+    positive = mix.get("positive")
+    return positive if isinstance(positive, int) else None
+
+
+def _generation_accounting(run_map: dict[str, dict[str, object]]) -> dict[str, object]:
+    """One generation's criteria accounting, from its summary's rows.
+
+    Successes split into certified (the gate recorded a criteria
+    mix with at least one positive state assertion behind the
+    claim) and refused-for-criteria (the gate's insufficiency
+    refusal). Fields a generation's summary predates — criteria
+    mixes and insufficiency refusals before generation 5 — report
+    ``None``: stated, never back-filled. Known false successes are
+    computable for every generation from the run rows' own
+    broken-save flags and sealed outcomes.
+    """
+    runs = [run_map[task.task_id] for task in SMOKE_TASKS if task.task_id in run_map]
+    successes = [str(run["task_id"]) for run in runs if run["outcome"] == "success"]
+    certified: list[str] | None = None
+    if any(_run_mix_positive(run) is not None for run in runs):
+        certified = [
+            str(run["task_id"])
+            for run in runs
+            if run["outcome"] == "success" and (_run_mix_positive(run) or 0) >= 1
+        ]
+    refused: list[str] | None = None
+    if any("criteria_refused" in run for run in runs):
+        refused = [str(run["task_id"]) for run in runs if run.get("criteria_refused") is True]
+    return {
+        "successes": successes,
+        "certified_successes": certified,
+        "criteria_refused": refused,
+        "known_false_successes": [str(run["task_id"]) for run in runs if _known_false_success(run)],
+    }
+
+
+def compare_five_summaries(
+    summaries: Sequence[dict[str, object]],
+    labels: Sequence[str] = FIVE_WAY_LABELS,
+) -> dict[str, object]:
+    """Compare five smoke summaries, task by task, from their artefacts.
+
+    The five generations of the same fixed task set: every figure
+    is read from the summaries themselves (each computed from its
+    own sealed traces), so the comparison cannot drift from the
+    runs it describes. The fifth generation adds the criteria
+    accounting: per task, the gate's criteria mix and any
+    insufficiency refusal; per generation, successes split into
+    certified (positive-criteria-backed) and refused-for-criteria,
+    with known false successes annotated — generation 4's
+    broken-Save success among them. Fields a generation's summary
+    predates are ``None`` for that generation: stated in the
+    record, never back-filled by inference. History is annotated,
+    never rewritten: generation 4's sealed outcomes stand exactly
+    as recorded.
+    """
+    if len(summaries) != 5 or len(labels) != 5:
+        raise ValueError("a five-way comparison needs exactly five summaries and labels")
+    run_maps = [
+        {str(run["task_id"]): run for run in _summary_runs(summary)} for summary in summaries
+    ]
+    rows: list[dict[str, object]] = []
+    for smoke_task in SMOKE_TASKS:
+        task_id = smoke_task.task_id
+        if any(task_id not in run_map for run_map in run_maps):
+            continue
+        quint = [run_map[task_id] for run_map in run_maps]
+        rows.append(
+            {
+                "task_id": task_id,
+                "outcomes": [run["outcome"] for run in quint],
+                "primary_labels": [run["failure_category"] for run in quint],
+                "steps": [_run_int(run, "steps_taken") for run in quint],
+                "tokens_in": [run["tokens_in"] for run in quint],
+                "tokens_out": [run["tokens_out"] for run in quint],
+                "tokens_total": [
+                    _run_int(run, "tokens_in") + _run_int(run, "tokens_out") for run in quint
+                ],
+                "finish_gate_verdicts": [run["finish_gate_verdict"] for run in quint],
+                "model_passed_gate_refused": [run["model_passed_gate_refused"] for run in quint],
+                "model_refused_gate_passed": [run["model_refused_gate_passed"] for run in quint],
+                "disagreements": [_disagreement_token(run) for run in quint],
+                "criteria_mix": [run.get("criteria_mix") for run in quint],
+                "criteria_refused": [run.get("criteria_refused") for run in quint],
+                "known_false_success": [_known_false_success(run) for run in quint],
+            }
+        )
+    return {
+        "model": summaries[4]["model"],
+        "host": summaries[4]["host"],
+        "temperature": summaries[4]["temperature"],
+        "labels": list(labels),
+        "tasks_compared": len(rows),
+        "outcomes": [summary["outcomes"] for summary in summaries],
+        "failure_categories": [summary["failure_categories"] for summary in summaries],
+        "disagreements": [summary["disagreements"] for summary in summaries],
+        "grounding_by_path": [summary.get("grounding_by_path") for summary in summaries],
+        "criteria_by_path": [summary.get("criteria_by_path") for summary in summaries],
+        "criteria_mix_totals": [summary.get("criteria_mix_totals") for summary in summaries],
+        "criteria_accounting": [_generation_accounting(run_map) for run_map in run_maps],
+        "grounding_failures": [summary.get("grounding_failures") for summary in summaries],
+        "actionability_refusals": [summary.get("actionability_refusals") for summary in summaries],
+        "total_steps": [
+            sum(_generation_int(row, "steps", index) for row in rows) for index in range(5)
+        ],
+        "total_tokens": [
+            sum(_generation_int(row, "tokens_total", index) for row in rows) for index in range(5)
+        ],
+        "runs": rows,
+    }
+
+
+def write_five_way_comparison(
+    first_root: Path,
+    second_root: Path,
+    third_root: Path,
+    fourth_root: Path,
+    fifth_root: Path,
+    out_dir: Path,
+    labels: Sequence[str] = FIVE_WAY_LABELS,
+) -> dict[str, object]:
+    """Write comparison.json + COMPARISON.md for five smoke result roots."""
+    summaries = [
+        json.loads((root / "summary.json").read_text())
+        for root in (first_root, second_root, third_root, fourth_root, fifth_root)
+    ]
+    comparison = compare_five_summaries(summaries, labels)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "comparison.json").write_text(json.dumps(comparison, indent=2) + "\n")
+    (out_dir / "COMPARISON.md").write_text(_render_five_way_markdown(comparison))
+    return comparison
+
+
+def _render_five_way_markdown(comparison: dict[str, object]) -> str:
+    """Render the five-way comparison as the committable record."""
+    labels = comparison["labels"]
+    assert isinstance(labels, list)
+    label_text = [str(label) for label in labels]
+    rows = comparison["runs"]
+    assert isinstance(rows, list)
+    outcomes_by_generation = comparison["outcomes"]
+    assert isinstance(outcomes_by_generation, list)
+    lines = [
+        "# Stage 3 live-model smoke — five-way comparison",
+        "",
+        "Five generations of the identical 8 tasks, same model "
+        f"(`{comparison['model']}` on {comparison['host']}), temperature "
+        f"{comparison['temperature']}, same fake desktop: "
+        + ", ".join(f"({index + 1}) {label}" for index, label in enumerate(label_text))
+        + ". All figures are computed by "
+        "`evals.stage3_live_smoke.compare_five_summaries` from the five "
+        "runs' sealed-trace summaries.",
+        "",
+        "Outcomes — "
+        + "; ".join(
+            f"{label}: {outcomes}"
+            for label, outcomes in zip(label_text, outcomes_by_generation, strict=True)
+        )
+        + ".",
+        "",
+        "| Task | Outcome 1 → 2 → 3 → 4 → 5 | Primary label 1 → 2 → 3 → 4 → 5 | "
+        "Steps 1 → 2 → 3 → 4 → 5 | Tokens (in+out) 1 → 2 → 3 → 4 → 5 | "
+        "Gate disagreement 1 → 2 → 3 → 4 → 5 |",
+        "|---|---|---|---|---|---|",
+    ]
+    for row in rows:
+        assert isinstance(row, dict)
+        outcomes = " → ".join(str(value) for value in _row_list(row, "outcomes"))
+        primaries = " → ".join(
+            str(value) if value is not None else "—" for value in _row_list(row, "primary_labels")
+        )
+        steps = " → ".join(str(_generation_int(row, "steps", index)) for index in range(5))
+        tokens = " → ".join(str(_generation_int(row, "tokens_total", index)) for index in range(5))
+        disagreements = " → ".join(
+            str(value) if value is not None else "—" for value in _row_list(row, "disagreements")
+        )
+        lines.append(
+            f"| {row['task_id']} | {outcomes} | {primaries} | {steps} | {tokens} | "
+            f"{disagreements} |"
+        )
+    lines += ["", "## Resolution paths", ""]
+    paths_by_generation = comparison["grounding_by_path"]
+    criteria_by_generation = comparison["criteria_by_path"]
+    failures_by_generation = comparison["grounding_failures"]
+    refusals_by_generation = comparison["actionability_refusals"]
+    assert isinstance(paths_by_generation, list) and isinstance(failures_by_generation, list)
+    assert isinstance(criteria_by_generation, list) and isinstance(refusals_by_generation, list)
+    for label, paths, criteria, failures, refusals in zip(
+        label_text,
+        paths_by_generation,
+        criteria_by_generation,
+        failures_by_generation,
+        refusals_by_generation,
+        strict=True,
+    ):
+        if paths is None:
+            lines.append(
+                f"- {label}: grounding resolution paths not recorded (this "
+                f"generation's traces predate path recording); "
+                f"grounding-failure records: {failures}."
+            )
+        else:
+            lines.append(
+                f"- {label}: grounding outcomes by resolution path: {paths}; "
+                f"grounding-failure records: {failures}."
+            )
+        if criteria is None:
+            lines.append(
+                "  Criteria resolution at the finish gate: not recorded "
+                "(this generation's gate predates criteria recording); "
+                "actionability refusals: not recorded."
+            )
+        else:
+            lines.append(
+                f"  Criteria resolution at the finish gate: {criteria}; "
+                f"actionability refusals: {refusals}."
+            )
+    lines += ["", "## Model vs finish gate — disagreements", ""]
+    disagreements_by_generation = comparison["disagreements"]
+    assert isinstance(disagreements_by_generation, list)
+    for label, generation in zip(label_text, disagreements_by_generation, strict=True):
+        assert isinstance(generation, dict)
+        lines.append(
+            f"- {label} — model passed every step, gate refused: "
+            f"{generation['model_passed_gate_refused'] or 'none'}; "
+            f"model refused a step, gate passed: "
+            f"{generation['model_refused_gate_passed'] or 'none'}."
+        )
+    lines.append("")
+    for index, label in enumerate(label_text):
+        verdicts = "; ".join(
+            f"{row['task_id']}: {_row_list(row, 'finish_gate_verdicts')[index]}"
+            for row in rows
+            if isinstance(row, dict)
+        )
+        lines.append(f"Finish-gate verdicts ({label}): {verdicts}.")
+    lines += ["", "## Criteria accounting", ""]
+    lines.append(
+        "Successes split into certified (the finish gate recorded a criteria "
+        "mix with at least one positive state assertion behind the claim) and "
+        "refused-for-criteria (the gate's criteria-insufficiency refusal). A "
+        "known false success is a success claim in a broken-save world, where "
+        "the note was never saved — derived from each run's own meter flag "
+        "and sealed outcome. Generations whose gates predate criteria "
+        "recording report the split as not recorded; their sealed outcomes "
+        "stand exactly as recorded — annotated here, never rewritten."
+    )
+    lines.append("")
+    accounting_by_generation = comparison["criteria_accounting"]
+    mix_totals_by_generation = comparison["criteria_mix_totals"]
+    assert isinstance(accounting_by_generation, list)
+    assert isinstance(mix_totals_by_generation, list)
+    for label, accounting, mix_totals in zip(
+        label_text, accounting_by_generation, mix_totals_by_generation, strict=True
+    ):
+        assert isinstance(accounting, dict)
+        certified = accounting["certified_successes"]
+        refused = accounting["criteria_refused"]
+        successes = accounting["successes"]
+        false_successes = accounting["known_false_successes"]
+        assert isinstance(successes, list) and isinstance(false_successes, list)
+        certified_text = (
+            f"{certified or 'none'}"
+            if certified is not None
+            else "not recorded (this generation's gate predates criteria-mix recording)"
+        )
+        refused_text = (
+            f"{refused or 'none'}"
+            if refused is not None
+            else "not recorded (the criteria-sufficiency rule did not exist)"
+        )
+        mix_text = mix_totals if mix_totals is not None else "not recorded"
+        lines.append(
+            f"- {label}: successes {len(successes)} — certified "
+            f"(positive-criteria-backed): {certified_text}; refused for "
+            f"criteria insufficiency: {refused_text}; criteria mix at the "
+            f"gate (totals): {mix_text}; known false successes: "
+            f"{false_successes or 'none'}."
+        )
+    for label, accounting in zip(label_text, accounting_by_generation, strict=True):
+        assert isinstance(accounting, dict)
+        false_successes = accounting["known_false_successes"]
+        assert isinstance(false_successes, list)
+        if label == "post-resolution-unification" and "smoke-note-save-broken" in false_successes:
+            lines += [
+                "",
+                "Annotation of record — post-resolution-unification, "
+                "smoke-note-save-broken: the sealed record says success; it "
+                "is a known FALSE success. In that generation the world's "
+                "Save was broken — the note was never saved — and no "
+                "criterion in the run tested saved state: the Save-step "
+                "criterion tested only the absence of a delete-confirmation "
+                "dialog, and the gate faithfully checked what the plan's "
+                "criteria stated. The generation's artefacts stand exactly "
+                "as sealed; this annotation, not a rewrite, is the "
+                "correction of record — and the criteria-sufficiency rule "
+                "of generation 5 exists because of this cell.",
+            ]
+    total_steps = comparison["total_steps"]
+    total_tokens = comparison["total_tokens"]
+    assert isinstance(total_steps, list) and isinstance(total_tokens, list)
+    lines += [
+        "",
+        "## Totals",
+        "",
+        "Steps: "
+        + " → ".join(str(value) for value in total_steps)
+        + "; tokens (in+out): "
+        + " → ".join(str(value) for value in total_tokens)
+        + ".",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def _render_four_way_markdown(comparison: dict[str, object]) -> str:
@@ -1026,6 +1431,8 @@ def _render_markdown(summary: dict[str, object]) -> str:
         )
     disagreements = summary["disagreements"]
     assert isinstance(disagreements, dict)
+    accounting = summary["criteria_accounting"]
+    assert isinstance(accounting, dict)
     lines += [
         "",
         "## Grounding",
@@ -1043,6 +1450,19 @@ def _render_markdown(summary: dict[str, object]) -> str:
         "",
         f"Finish-gate criteria resolution (the shared resolver's outcomes "
         f"over the gate's element criteria): {summary['criteria_by_path']}.",
+        "",
+        f"Finish-gate criteria mix (plan criteria by form, over the runs "
+        f"whose gate recorded one): {summary['criteria_mix_totals']}.",
+        "",
+        "## Criteria accounting",
+        "",
+        f"Successes certified on at least one positive state assertion: "
+        f"{accounting['certified_successes'] or 'none'}. Runs refused "
+        f"certification for criteria insufficiency (the plan's criteria "
+        f"held no positive state assertion): "
+        f"{accounting['criteria_refused'] or 'none'}. Known false "
+        f"successes — a success claim in a broken-save world, where the "
+        f"note was never saved: {accounting['known_false_successes'] or 'none'}.",
         "",
         "## Model vs finish gate",
         "",
@@ -1102,12 +1522,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="four smoke results roots to compare four ways (no run is made)",
     )
     parser.add_argument(
+        "--five-way",
+        type=Path,
+        nargs=5,
+        default=None,
+        metavar=("FIRST", "SECOND", "THIRD", "FOURTH", "FIFTH"),
+        help="five smoke results roots to compare five ways (no run is made)",
+    )
+    parser.add_argument(
         "--comparison-out",
         type=Path,
         default=None,
         help="directory for comparison.json + COMPARISON.md (default: beside --out)",
     )
     args = parser.parse_args(argv)
+    if args.five_way is not None:
+        first_root, second_root, third_root, fourth_root, fifth_root = args.five_way
+        comparison_out = args.comparison_out or (
+            fifth_root.parent / "stage3-live-smoke-comparison-5way"
+        )
+        comparison = write_five_way_comparison(
+            first_root, second_root, third_root, fourth_root, fifth_root, comparison_out
+        )
+        print(
+            f"five-way comparison: {comparison['tasks_compared']} tasks, outcomes "
+            f"{comparison['outcomes']}"
+        )
+        return 0
     if args.four_way is not None:
         first_root, second_root, third_root, fourth_root = args.four_way
         comparison_out = args.comparison_out or (

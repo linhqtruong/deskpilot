@@ -31,6 +31,7 @@ from deskpilot.types import (
     Plan,
     PlanStep,
     Task,
+    Verdict,
 )
 from deskpilot.verifier import ModelVerifier, StateVerifier
 from evals.stage3_demo import NOTE_TEXT, build_world, note_plan
@@ -199,6 +200,104 @@ def test_finish_gate_refuses_a_lying_step_verifier(tmp_path):
     trace = load_trace(Path(result.trace_path))
     assert trace.footer is not None
     assert trace.footer.outcome is Outcome.FAILURE
+
+
+def _plan_with_criteria(criteria) -> Plan:
+    """A one-step plan (type the note) carrying exactly ``criteria``."""
+    return Plan(
+        steps=(
+            PlanStep(
+                index=0,
+                instruction="type the note text into the note body",
+                success_criteria=criteria,
+                target="the Note body text area",
+                action=ActionKind.TYPE_TEXT,
+                text=NOTE_TEXT,
+            ),
+        ),
+        rationale="one step, scripted criteria",
+    )
+
+
+def test_finish_gate_refuses_an_absence_only_plan(tmp_path):
+    # Every criterion of the plan is an absence assertion, and it
+    # holds: the step executes and its verdict passes. The gate
+    # must still refuse certification — absence-only criteria can
+    # all hold in a world where the task's effect never happened,
+    # which is exactly generation 4's broken-Save false success.
+    # The refusal is unambiguous: failure, verification_gap, the
+    # criteria gap named, the mix recorded in the gate record.
+    world = build_world(broken_save=False)
+    orchestrator, _approver = _loop(
+        world,
+        tmp_path,
+        planner=ScriptedPlanner(_plan_with_criteria(("element absent: Delete confirmation",))),
+    )
+    result = orchestrator.run(_task())
+    assert result.outcome is Outcome.FAILURE
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.VERIFICATION_GAP
+    assert "criteria insufficiency" in result.failure.note
+    # The refusal is at certification, not execution: the step ran.
+    assert len(world.value_sets) == 1
+    trace = load_trace(Path(result.trace_path))
+    gate_record = trace.steps[-1]
+    assert gate_record.plan_instruction == "final verification (finish gate)"
+    assert gate_record.verdict_passed is False
+    assert "criteria mix: positive=0, absence=1, uncheckable=0" in gate_record.verdict_reason
+
+
+def test_finish_gate_certifies_a_plan_with_a_positive_criterion(tmp_path):
+    # The control: the same absence criterion plus one positive
+    # state assertion certifies — the rule refuses only the
+    # absence-only shape, not absence criteria as such.
+    world = build_world(broken_save=False)
+    orchestrator, _approver = _loop(
+        world,
+        tmp_path,
+        planner=ScriptedPlanner(
+            _plan_with_criteria(
+                ("element absent: Delete confirmation", f"value of Note body is {NOTE_TEXT}")
+            )
+        ),
+    )
+    result = orchestrator.run(_task())
+    assert result.outcome is Outcome.SUCCESS
+    trace = load_trace(Path(result.trace_path))
+    gate_record = trace.steps[-1]
+    assert gate_record.verdict_passed is True
+    assert "criteria mix: positive=1, absence=1, uncheckable=0" in gate_record.verdict_reason
+
+
+class _PassEverything:
+    """A step verifier that passes every step, criteria or not.
+
+    Neither real verifier does this (both fail an empty criterion
+    list on sight); the double exists so the gate's own invariant
+    is tested independently of the step verifier's strictness.
+    """
+
+    def verify(self, criteria, state):  # noqa: ANN001, ANN202 - a test double
+        return Verdict(passed=True, reason="stub pass")
+
+
+def test_finish_gate_refuses_a_plan_with_no_criteria(tmp_path):
+    # A plan carrying no criteria at all, behind a step verifier
+    # that passes everything: the gate refuses on sufficiency
+    # before its own verifier is consulted.
+    world = build_world(broken_save=False)
+    orchestrator, _approver = _loop(
+        world,
+        tmp_path,
+        planner=ScriptedPlanner(_plan_with_criteria(())),
+        verifier=_PassEverything(),
+        finish_verifier=StateVerifier(world),
+    )
+    result = orchestrator.run(_task())
+    assert result.outcome is Outcome.FAILURE
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.VERIFICATION_GAP
+    assert "no success criteria at all" in result.failure.note
 
 
 def test_gate_denial_dispatches_nothing_and_labels_the_failure(tmp_path):

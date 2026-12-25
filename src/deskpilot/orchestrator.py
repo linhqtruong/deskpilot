@@ -24,7 +24,13 @@ The loop, as implemented in Stage 3:
    finish verifier (the step verifier unless a distinct one is wired)
    re-checks *every* criterion of the plan against the final state.
    The loop claims success only when that gate passes — a component's
-   say-so, including a model verifier's, is never sufficient.
+   say-so, including a model verifier's, is never sufficient. The
+   gate also enforces **criteria sufficiency**: a plan whose
+   criteria contain no positive state assertion is refused
+   certification however its criteria check out, because
+   absence-only criteria can all hold where the task's effect never
+   happened (see :mod:`deskpilot.verifier` for the rule's rationale
+   and its documented delete-task resolution).
 
 With a recorder supplied, the orchestrator is the trace's writer: one
 step record per loop step (plus one for the finish gate), carrying the
@@ -67,6 +73,7 @@ from deskpilot.types import (
     Task,
     Verdict,
 )
+from deskpilot.verifier import criteria_mix
 
 if TYPE_CHECKING:
     from deskpilot.executor import ActionExecutor
@@ -654,10 +661,51 @@ class Orchestrator:
         all_criteria = tuple(
             criterion for plan_step in plan.steps for criterion in plan_step.success_criteria
         )
-        try:
-            final_verdict = gate.verify(all_criteria, final_state)
-        except Exception as exc:
-            final_verdict = Verdict(passed=False, reason=f"finish gate verifier failed: {exc}")
+        # Criteria sufficiency, judged before the gate verifier runs:
+        # a plan whose criteria contain no positive state assertion
+        # may not be certified a success, however those criteria
+        # themselves check out — absence-only criteria can all hold
+        # in a world where the task's effect never happened
+        # (generation 4's broken-Save false success: the only
+        # save-related criterion tested that no delete-confirmation
+        # dialog was present). The refusal is the gate's own verdict
+        # — recorded, labelled verification_gap like every
+        # finish-gate refusal — and every gate verdict, pass or
+        # refusal, carries the criteria mix in its reason, so the
+        # sealed trace holds the run's criteria accounting exactly
+        # as it holds its criteria resolution. The rule and its
+        # rationale (including the delete-task tension and its
+        # documented resolution) live in deskpilot.verifier.
+        mix = criteria_mix(all_criteria)
+        mix_suffix = (
+            f" (criteria mix: positive={mix['positive']}, absence={mix['absence']}, "
+            f"uncheckable={mix['uncheckable']})"
+        )
+        if mix["positive"] == 0:
+            if all_criteria:
+                gap = (
+                    f"criteria insufficiency: none of the plan's {len(all_criteria)} "
+                    "criteria is a positive state assertion; success cannot be "
+                    "certified on absence-only criteria — nothing in the plan "
+                    "positively tests a state the task was to bring about"
+                )
+            else:
+                gap = (
+                    "criteria insufficiency: the plan carries no success criteria "
+                    "at all; there is no positive state assertion to certify"
+                )
+            final_verdict = Verdict(passed=False, reason=gap + mix_suffix)
+        else:
+            try:
+                gate_verdict = gate.verify(all_criteria, final_state)
+            except Exception as exc:
+                gate_verdict = Verdict(passed=False, reason=f"finish gate verifier failed: {exc}")
+            base_reason = gate_verdict.reason or "; ".join(gate_verdict.evidence)
+            final_verdict = Verdict(
+                passed=gate_verdict.passed,
+                evidence=gate_verdict.evidence,
+                reason=base_reason + mix_suffix,
+            )
         record(
             StepRecord(
                 step_index=next(indices),
