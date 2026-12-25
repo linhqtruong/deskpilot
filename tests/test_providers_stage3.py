@@ -121,6 +121,26 @@ def test_ollama_provider_posts_chat_shape_and_parses_reply():
     assert payload["options"] == {"num_predict": 64}
 
 
+def test_ollama_provider_sends_temperature_only_when_configured():
+    captured = []
+    provider = OllamaProvider(
+        OllamaConfig(model="qwen3-vl:8b", capabilities=CAPS, temperature=0.0),
+        transport=_ollama_stub(captured),
+    )
+    provider.complete(MESSAGES)
+    _url, payload, _headers = captured[0]
+    assert payload["options"] == {"temperature": 0.0}
+
+    captured.clear()
+    unconfigured = OllamaProvider(
+        OllamaConfig(model="qwen3-vl:8b", capabilities=CAPS),
+        transport=_ollama_stub(captured),
+    )
+    unconfigured.complete(MESSAGES)
+    _url, payload, _headers = captured[0]
+    assert "options" not in payload
+
+
 def test_ollama_provider_rejects_a_reply_without_a_message():
     provider = OllamaProvider(
         OllamaConfig(model="m", capabilities=CAPS),

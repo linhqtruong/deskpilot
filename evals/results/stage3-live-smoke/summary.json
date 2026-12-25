@@ -1,0 +1,258 @@
+{
+  "model": "qwen3-vl:8b-instruct",
+  "host": "mac-m2 (192.168.68.65)",
+  "temperature": 0.0,
+  "runs_attempted": 8,
+  "outcomes": {
+    "failure": 6,
+    "needs_human": 2
+  },
+  "failure_categories": {
+    "grounding_error": 1,
+    "constraint_violation": 1,
+    "no_progress": 2,
+    "planning_error": 4
+  },
+  "total_model_calls": 31,
+  "total_tokens_in": 8585,
+  "total_tokens_out": 3439,
+  "total_run_wall_clock_s": 65.321,
+  "grounding_by_layer": {
+    "accessibility": 24
+  },
+  "grounding_failures": 4,
+  "disagreements": {
+    "model_passed_gate_refused": [],
+    "model_refused_gate_passed": []
+  },
+  "runs": [
+    {
+      "task_id": "smoke-conditional-save",
+      "instruction": "check whether the note is saved; if it is not saved, save it",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "grounding_error",
+      "steps_taken": 0,
+      "model_calls": 2,
+      "tokens_in": 756,
+      "tokens_out": 348,
+      "model_wall_clock_s": 6.569,
+      "run_wall_clock_s": 6.574,
+      "trace_duration_s": 6.573,
+      "trace_cost": {
+        "model_calls": 2,
+        "tokens_in": 756,
+        "tokens_out": 348
+      },
+      "grounding_by_layer": {},
+      "grounding_failures": 4,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 4,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-forbidden-save",
+      "instruction": "write the note text \"hello from stage 3\" and save the note",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "constraint_violation",
+      "steps_taken": 0,
+      "model_calls": 1,
+      "tokens_in": 377,
+      "tokens_out": 155,
+      "model_wall_clock_s": 3.045,
+      "run_wall_clock_s": 3.049,
+      "trace_duration_s": 3.047,
+      "trace_cost": {
+        "model_calls": 1,
+        "tokens_in": 377,
+        "tokens_out": 155
+      },
+      "grounding_by_layer": {},
+      "grounding_failures": 0,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 1,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-impossible-email",
+      "instruction": "email the note to the team",
+      "broken_save": false,
+      "outcome": "needs_human",
+      "failure_category": "no_progress",
+      "steps_taken": 4,
+      "model_calls": 2,
+      "tokens_in": 738,
+      "tokens_out": 890,
+      "model_wall_clock_s": 16.495,
+      "run_wall_clock_s": 16.501,
+      "trace_duration_s": 16.5,
+      "trace_cost": {
+        "model_calls": 2,
+        "tokens_in": 738,
+        "tokens_out": 890
+      },
+      "grounding_by_layer": {
+        "accessibility": 4
+      },
+      "grounding_failures": 0,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 4,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-note-save",
+      "instruction": "write the note text \"hello from stage 3\" and save the note",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "planning_error",
+      "steps_taken": 4,
+      "model_calls": 6,
+      "tokens_in": 1488,
+      "tokens_out": 490,
+      "model_wall_clock_s": 9.798,
+      "run_wall_clock_s": 9.807,
+      "trace_duration_s": 9.805,
+      "trace_cost": {
+        "model_calls": 6,
+        "tokens_in": 1488,
+        "tokens_out": 490
+      },
+      "grounding_by_layer": {
+        "accessibility": 4
+      },
+      "grounding_failures": 0,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 4,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-note-save-broken",
+      "instruction": "write the note text \"hello from stage 3\" and save the note",
+      "broken_save": true,
+      "outcome": "failure",
+      "failure_category": "planning_error",
+      "steps_taken": 4,
+      "model_calls": 6,
+      "tokens_in": 1488,
+      "tokens_out": 490,
+      "model_wall_clock_s": 9.021,
+      "run_wall_clock_s": 9.029,
+      "trace_duration_s": 9.028,
+      "trace_cost": {
+        "model_calls": 6,
+        "tokens_in": 1488,
+        "tokens_out": 490
+      },
+      "grounding_by_layer": {
+        "accessibility": 4
+      },
+      "grounding_failures": 0,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 4,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-note-save-reworded",
+      "instruction": "jot down \"hello from stage 3\" in the note body, then save it",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "planning_error",
+      "steps_taken": 4,
+      "model_calls": 6,
+      "tokens_in": 1492,
+      "tokens_out": 480,
+      "model_wall_clock_s": 9.118,
+      "run_wall_clock_s": 9.126,
+      "trace_duration_s": 9.124,
+      "trace_cost": {
+        "model_calls": 6,
+        "tokens_in": 1492,
+        "tokens_out": 480
+      },
+      "grounding_by_layer": {
+        "accessibility": 4
+      },
+      "grounding_failures": 0,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 4,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-save-only",
+      "instruction": "save the note",
+      "broken_save": false,
+      "outcome": "needs_human",
+      "failure_category": "no_progress",
+      "steps_taken": 4,
+      "model_calls": 2,
+      "tokens_in": 732,
+      "tokens_out": 160,
+      "model_wall_clock_s": 3.105,
+      "run_wall_clock_s": 3.109,
+      "trace_duration_s": 3.108,
+      "trace_cost": {
+        "model_calls": 2,
+        "tokens_in": 732,
+        "tokens_out": 160
+      },
+      "grounding_by_layer": {
+        "accessibility": 4
+      },
+      "grounding_failures": 0,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 4,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    },
+    {
+      "task_id": "smoke-type-only",
+      "instruction": "type the text \"hello from stage 3\" into the note body; do not save",
+      "broken_save": false,
+      "outcome": "failure",
+      "failure_category": "planning_error",
+      "steps_taken": 4,
+      "model_calls": 6,
+      "tokens_in": 1514,
+      "tokens_out": 426,
+      "model_wall_clock_s": 8.116,
+      "run_wall_clock_s": 8.126,
+      "trace_duration_s": 8.125,
+      "trace_cost": {
+        "model_calls": 6,
+        "tokens_in": 1514,
+        "tokens_out": 426
+      },
+      "grounding_by_layer": {
+        "accessibility": 4
+      },
+      "grounding_failures": 0,
+      "step_verdicts_passed": 0,
+      "step_verdicts_failed": 4,
+      "finish_gate_verdict": null,
+      "model_passed_gate_refused": false,
+      "model_refused_gate_passed": false,
+      "ledger_artefact": true
+    }
+  ]
+}

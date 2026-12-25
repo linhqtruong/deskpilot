@@ -36,6 +36,14 @@ class OllamaConfig:
     model: str
     base_url: str = "http://localhost:11434"
     capabilities: ModelCapabilities | None = None
+    temperature: float | None = None
+    """Sampling temperature to request, or None to send none.
+
+    Ollama applies its own default when no temperature is sent, so a
+    run that needs deterministic sampling (an eval, a smoke) must ask
+    for it explicitly — until this field existed the provider could
+    not ask at all.
+    """
 
 
 class OllamaProvider:
@@ -78,8 +86,13 @@ class OllamaProvider:
             ],
             "stream": False,
         }
+        options: dict[str, object] = {}
         if max_tokens is not None:
-            payload["options"] = {"num_predict": max_tokens}
+            options["num_predict"] = max_tokens
+        if self._config.temperature is not None:
+            options["temperature"] = self._config.temperature
+        if options:
+            payload["options"] = options
         url = f"{self._config.base_url.rstrip('/')}/api/chat"
         data = self._transport(url, payload, {})
         message = data.get("message")
