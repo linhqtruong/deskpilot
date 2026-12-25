@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 540" font-family="-apple-system, 'SF Pro Text', sans-serif">
+  <!-- Wireframe 03 — Needs-attention: safety-gate approval card over the live view -->
+  <rect x="0" y="0" width="720" height="540" fill="#EDF0F2"/>
+  <rect x="20" y="16" width="680" height="472" rx="10" fill="#FFFFFF" stroke="#B9C1C9"/>
+  <rect x="20" y="16" width="680" height="34" rx="10" fill="#F5F6F7"/>
+  <circle cx="40" cy="33" r="6" fill="#D8DDE2"/><circle cx="60" cy="33" r="6" fill="#D8DDE2"/><circle cx="80" cy="33" r="6" fill="#D8DDE2"/>
+  <text x="360" y="38" text-anchor="middle" font-size="13" font-weight="600" fill="#232B33">DeskPilot — Needs your decision</text>
+  <line x1="20" y1="50" x2="700" y2="50" stroke="#D8DDE2"/>
+  <!-- dimmed context behind the card -->
+  <rect x="20" y="50" width="680" height="438" fill="#232B33" opacity="0.08"/>
+  <text x="48" y="96" font-size="12.5" fill="#8A95A0">Step 3 · Delete the old export — paused at the safety gate</text>
+  <text x="48" y="120" font-size="12" fill="#8A95A0">Steps 1–2 passed · criteria checked 2 of 3</text>
+  <!-- approval card -->
+  <rect x="150" y="140" width="420" height="252" rx="10" fill="#FFFFFF" stroke="#B07C24" stroke-width="1.5"/>
+  <rect x="150" y="140" width="420" height="40" rx="10" fill="#FBF3E2"/>
+  <text x="170" y="165" font-size="13.5" font-weight="600" fill="#6B5312">Approval needed — irreversible action</text>
+  <text x="170" y="206" font-size="13" font-weight="600" fill="#232B33">Press “Delete” in Finder</text>
+  <text x="170" y="228" font-size="12.5" fill="#232B33">Target: file “Q3 invoices.pdf” in Exports</text>
+  <text x="170" y="254" font-size="12" fill="#5A6672">Why you are being asked: the safety gate classifies this</text>
+  <text x="170" y="270" font-size="12" fill="#5A6672">action as irreversible under your posture (irreversible + external).</text>
+  <text x="170" y="296" font-size="12" fill="#5A6672">If approved: the file moves to Trash. This approval covers</text>
+  <text x="170" y="312" font-size="12" fill="#5A6672">this one action only — there is no “always allow”.</text>
+  <text x="170" y="338" font-size="11.5" fill="#5A6672">Step 3 of 4 · criterion: asserts absence · screen now</text>
+  <rect x="330" y="352" width="106" height="28" rx="6" fill="#FFFFFF" stroke="#232B33" stroke-width="1.5"/>
+  <text x="383" y="370" text-anchor="middle" font-size="12.5" font-weight="600" fill="#232B33">Deny</text>
+  <rect x="448" y="352" width="106" height="28" rx="6" fill="#232B33"/>
+  <text x="501" y="370" text-anchor="middle" font-size="12.5" font-weight="600" fill="#FFFFFF">Approve once</text>
+  <text x="360" y="516" text-anchor="middle" font-size="12" fill="#5A6672">03 · Needs-attention — approval. Exact action, target, risk class, one-call scope; Deny is the focused default.</text>
+</svg>

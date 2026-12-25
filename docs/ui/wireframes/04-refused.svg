@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 540" font-family="-apple-system, 'SF Pro Text', sans-serif">
+  <!-- Wireframe 04 — Terminal state: finish gate refused certification -->
+  <rect x="0" y="0" width="720" height="540" fill="#EDF0F2"/>
+  <rect x="20" y="16" width="680" height="472" rx="10" fill="#FFFFFF" stroke="#B9C1C9"/>
+  <rect x="20" y="16" width="680" height="34" rx="10" fill="#F5F6F7"/>
+  <circle cx="40" cy="33" r="6" fill="#D8DDE2"/><circle cx="60" cy="33" r="6" fill="#D8DDE2"/><circle cx="80" cy="33" r="6" fill="#D8DDE2"/>
+  <text x="360" y="38" text-anchor="middle" font-size="13" font-weight="600" fill="#232B33">DeskPilot</text>
+  <line x1="20" y1="50" x2="700" y2="50" stroke="#D8DDE2"/>
+  <rect x="20" y="50" width="170" height="438" fill="#F5F6F7"/>
+  <line x1="190" y1="50" x2="190" y2="488" stroke="#D8DDE2"/>
+  <rect x="30" y="64" width="150" height="28" rx="6" fill="#232B33"/>
+  <text x="42" y="82" font-size="13" font-weight="600" fill="#FFFFFF">Run</text>
+  <text x="42" y="116" font-size="13" fill="#232B33">History</text>
+  <text x="42" y="146" font-size="13" fill="#232B33">Settings</text>
+  <line x1="30" y1="428" x2="180" y2="428" stroke="#D8DDE2"/>
+  <text x="30" y="448" font-size="11" fill="#A63D40">Access: Not granted</text>
+  <text x="30" y="466" font-size="11" fill="#5A6672">Practice desktop</text>
+  <!-- terminal refusal -->
+  <rect x="214" y="66" width="462" height="52" rx="8" fill="#FBF1F1" stroke="#A63D40"/>
+  <text x="230" y="90" font-size="15" font-weight="600" fill="#A63D40">Not certified — the finish gate refused</text>
+  <text x="230" y="108" font-size="12" fill="#232B33">Type the note and save it · verification_gap · the work was done on screen; the save was not proven.</text>
+  <text x="214" y="146" font-size="13" font-weight="600" fill="#232B33">The gate’s reason, verbatim</text>
+  <rect x="214" y="156" width="462" height="66" rx="8" fill="#F5F6F7" stroke="#D8DDE2"/>
+  <text x="226" y="178" font-size="11.5" fill="#232B33" font-family="'SF Mono', monospace">1 of 2 criteria unmet: element ‘the TextArea’ has no saved</text>
+  <text x="226" y="196" font-size="11.5" fill="#232B33" font-family="'SF Mono', monospace">value: no saved document is recorded — the document</text>
+  <text x="226" y="214" font-size="11.5" fill="#232B33" font-family="'SF Mono', monospace">has not been saved (resolved via role)</text>
+  <text x="214" y="250" font-size="13" font-weight="600" fill="#232B33">Criteria</text>
+  <rect x="214" y="260" width="462" height="38" rx="6" fill="#FFFFFF" stroke="#D8DDE2"/>
+  <text x="226" y="283" font-size="12" fill="#232B33">value of the TextArea contains “hello from stage 3”</text>
+  <rect x="580" y="269" width="84" height="20" rx="10" fill="#2E7D74"/>
+  <text x="622" y="283" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">Passed</text>
+  <rect x="214" y="306" width="462" height="38" rx="6" fill="#FFFFFF" stroke="#A63D40"/>
+  <text x="226" y="329" font-size="12" fill="#232B33">saved value of the TextArea is “hello from stage 3”</text>
+  <rect x="580" y="315" width="84" height="20" rx="10" fill="#A63D40"/>
+  <text x="622" y="329" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">Not met</text>
+  <text x="214" y="368" font-size="12" fill="#5A6672">Model assessment said both steps passed. The gate judges saved state, not the screen —</text>
+  <text x="214" y="384" font-size="12" fill="#5A6672">that disagreement is the result, and it is recorded in the trace.</text>
+  <text x="214" y="410" font-size="12" fill="#5A6672">Steps 8 · Tokens 12,087 · Elapsed 1:12 · Backend: practice desktop</text>
+  <rect x="214" y="428" width="96" height="30" rx="6" fill="#FFFFFF" stroke="#232B33"/>
+  <text x="262" y="447" text-anchor="middle" font-size="12.5" fill="#232B33">View trace</text>
+  <rect x="322" y="428" width="96" height="30" rx="6" fill="#FFFFFF" stroke="#232B33"/>
+  <text x="370" y="447" text-anchor="middle" font-size="12.5" fill="#232B33">Try again</text>
+  <rect x="580" y="428" width="96" height="30" rx="6" fill="#232B33"/>
+  <text x="628" y="447" text-anchor="middle" font-size="12.5" font-weight="600" fill="#FFFFFF">Done</text>
+  <text x="360" y="516" text-anchor="middle" font-size="12" fill="#5A6672">04 · Terminal — Refused. Same layout as Certified; the gate’s reason is quoted in full, in mono, untruncated.</text>
+</svg>

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 540" font-family="-apple-system, 'SF Pro Text', sans-serif">
+  <!-- Wireframe 01 — Run section, Idle state (practice desktop, grant not held) -->
+  <rect x="0" y="0" width="720" height="540" fill="#EDF0F2"/>
+  <rect x="20" y="16" width="680" height="472" rx="10" fill="#FFFFFF" stroke="#B9C1C9"/>
+  <!-- title bar -->
+  <rect x="20" y="16" width="680" height="34" rx="10" fill="#F5F6F7"/>
+  <circle cx="40" cy="33" r="6" fill="#D8DDE2"/><circle cx="60" cy="33" r="6" fill="#D8DDE2"/><circle cx="80" cy="33" r="6" fill="#D8DDE2"/>
+  <text x="360" y="38" text-anchor="middle" font-size="13" font-weight="600" fill="#232B33">DeskPilot</text>
+  <line x1="20" y1="50" x2="700" y2="50" stroke="#D8DDE2"/>
+  <!-- sidebar -->
+  <rect x="20" y="50" width="170" height="438" fill="#F5F6F7"/>
+  <line x1="190" y1="50" x2="190" y2="488" stroke="#D8DDE2"/>
+  <rect x="30" y="64" width="150" height="28" rx="6" fill="#232B33"/>
+  <text x="42" y="82" font-size="13" font-weight="600" fill="#FFFFFF">Run</text>
+  <text x="42" y="116" font-size="13" fill="#232B33">History</text>
+  <text x="42" y="146" font-size="13" fill="#232B33">Settings</text>
+  <line x1="30" y1="428" x2="180" y2="428" stroke="#D8DDE2"/>
+  <text x="30" y="448" font-size="11" fill="#A63D40">Access: Not granted</text>
+  <text x="30" y="466" font-size="11" fill="#5A6672">Provider: qwen3-vl:8b @ M2</text>
+  <!-- content -->
+  <text x="214" y="86" font-size="15" font-weight="600" fill="#232B33">New task</text>
+  <rect x="214" y="98" width="462" height="22" rx="6" fill="#FBF3E2" stroke="#B07C24"/>
+  <text x="224" y="113" font-size="11.5" fill="#6B5312">Practice desktop — Accessibility not granted. Runs execute on the simulated desktop.</text>
+  <rect x="214" y="132" width="462" height="86" rx="8" fill="#FFFFFF" stroke="#B9C1C9" stroke-dasharray="4 3"/>
+  <text x="228" y="156" font-size="13" fill="#8A95A0">Describe the task in plain language…</text>
+  <text x="228" y="176" font-size="12" fill="#8A95A0">e.g. Type the note, save it, and confirm the saved file.</text>
+  <text x="214" y="240" font-size="12" fill="#5A6672">Approvals: irreversible + external · Budget: 40 steps · Model checks are advisory; the state gate certifies.</text>
+  <rect x="596" y="252" width="80" height="30" rx="6" fill="#232B33"/>
+  <text x="636" y="271" text-anchor="middle" font-size="13" font-weight="600" fill="#FFFFFF">Run</text>
+  <!-- recent runs -->
+  <text x="214" y="322" font-size="13" font-weight="600" fill="#232B33">Recent runs</text>
+  <rect x="214" y="334" width="462" height="36" rx="6" fill="#FFFFFF" stroke="#D8DDE2"/>
+  <text x="226" y="356" font-size="12.5" fill="#232B33">Type the note and save it</text>
+  <rect x="566" y="342" width="98" height="20" rx="10" fill="#2E7D74"/>
+  <text x="615" y="356" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">Verified</text>
+  <rect x="214" y="378" width="462" height="36" rx="6" fill="#FFFFFF" stroke="#D8DDE2"/>
+  <text x="226" y="400" font-size="12.5" fill="#232B33">Type the note and save it (broken save)</text>
+  <rect x="566" y="386" width="98" height="20" rx="10" fill="#A63D40"/>
+  <text x="615" y="400" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">Refused</text>
+  <rect x="214" y="422" width="462" height="36" rx="6" fill="#FFFFFF" stroke="#D8DDE2"/>
+  <text x="226" y="444" font-size="12.5" fill="#232B33">Email the export to the team</text>
+  <rect x="520" y="430" width="144" height="20" rx="10" fill="#5A6672"/>
+  <text x="592" y="444" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF">Failed: grounding</text>
+  <!-- caption -->
+  <text x="360" y="516" text-anchor="middle" font-size="12" fill="#5A6672">01 · Run — Idle. Mode line and recent-run truth badges are visible before the first task is run.</text>
+</svg>

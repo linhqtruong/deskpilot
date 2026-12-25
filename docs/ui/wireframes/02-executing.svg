@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 540" font-family="-apple-system, 'SF Pro Text', sans-serif">
+  <!-- Wireframe 02 — Live task view, Executing / Verifying -->
+  <rect x="0" y="0" width="720" height="540" fill="#EDF0F2"/>
+  <rect x="20" y="16" width="680" height="472" rx="10" fill="#FFFFFF" stroke="#B9C1C9"/>
+  <rect x="20" y="16" width="680" height="34" rx="10" fill="#F5F6F7"/>
+  <circle cx="40" cy="33" r="6" fill="#D8DDE2"/><circle cx="60" cy="33" r="6" fill="#D8DDE2"/><circle cx="80" cy="33" r="6" fill="#D8DDE2"/>
+  <text x="360" y="38" text-anchor="middle" font-size="13" font-weight="600" fill="#232B33">DeskPilot — Running</text>
+  <line x1="20" y1="50" x2="700" y2="50" stroke="#D8DDE2"/>
+  <rect x="20" y="50" width="170" height="438" fill="#F5F6F7"/>
+  <line x1="190" y1="50" x2="190" y2="488" stroke="#D8DDE2"/>
+  <rect x="30" y="64" width="150" height="28" rx="6" fill="#232B33"/>
+  <text x="42" y="82" font-size="13" font-weight="600" fill="#FFFFFF">Run</text>
+  <text x="42" y="116" font-size="13" fill="#232B33">History</text>
+  <text x="42" y="146" font-size="13" fill="#232B33">Settings</text>
+  <line x1="30" y1="428" x2="180" y2="428" stroke="#D8DDE2"/>
+  <text x="30" y="448" font-size="11" fill="#A63D40">Access: Not granted</text>
+  <text x="30" y="466" font-size="11" fill="#5A6672">Practice desktop</text>
+  <!-- task + steps (left) -->
+  <text x="206" y="78" font-size="13.5" font-weight="600" fill="#232B33">Type the note and save it</text>
+  <rect x="206" y="90" width="238" height="118" rx="8" fill="#FFFFFF" stroke="#D8DDE2"/>
+  <text x="218" y="112" font-size="12.5" font-weight="600" fill="#232B33">Step 1 · Type text — passed</text>
+  <text x="218" y="132" font-size="11.5" fill="#5A6672">Type “hello from stage 3” into Note body</text>
+  <rect x="218" y="142" width="196" height="20" rx="10" fill="#F5F6F7" stroke="#B9C1C9"/>
+  <text x="316" y="156" text-anchor="middle" font-size="10.5" fill="#232B33">asserts state · screen now</text>
+  <rect x="218" y="168" width="196" height="20" rx="10" fill="#EDF4F2" stroke="#2E7D74"/>
+  <text x="316" y="182" text-anchor="middle" font-size="10.5" fill="#232B33">state check: passed</text>
+  <rect x="206" y="218" width="238" height="118" rx="8" fill="#FFFFFF" stroke="#232B33"/>
+  <text x="218" y="240" font-size="12.5" font-weight="600" fill="#232B33">Step 2 · Press Save — verifying</text>
+  <text x="218" y="260" font-size="11.5" fill="#5A6672">Press Save in the Notes window</text>
+  <rect x="218" y="270" width="212" height="20" rx="10" fill="#F5F6F7" stroke="#B9C1C9"/>
+  <text x="324" y="284" text-anchor="middle" font-size="10.5" fill="#232B33">asserts state · saved state</text>
+  <rect x="218" y="296" width="212" height="20" rx="10" fill="#FBF3E2" stroke="#B07C24"/>
+  <text x="324" y="310" text-anchor="middle" font-size="10.5" fill="#6B5312">finish gate: pending</text>
+  <rect x="206" y="346" width="238" height="64" rx="8" fill="#FFFFFF" stroke="#D8DDE2"/>
+  <text x="218" y="368" font-size="12" font-weight="600" fill="#232B33">Constraints</text>
+  <text x="218" y="388" font-size="11.5" fill="#5A6672">forbid element: Delete… · satisfied</text>
+  <!-- verdict feed (right) -->
+  <text x="460" y="78" font-size="13.5" font-weight="600" fill="#232B33">Verdicts</text>
+  <rect x="460" y="90" width="224" height="320" rx="8" fill="#F5F6F7" stroke="#D8DDE2"/>
+  <text x="472" y="114" font-size="11" fill="#5A6672">14:02:11 · Plan validation</text>
+  <text x="472" y="130" font-size="11.5" fill="#232B33">accepted — 2 steps, criteria checkable</text>
+  <line x1="472" y1="142" x2="672" y2="142" stroke="#D8DDE2"/>
+  <text x="472" y="162" font-size="11" fill="#5A6672">14:02:19 · Model assessment (advisory)</text>
+  <text x="472" y="178" font-size="11.5" fill="#232B33">Step 1: passed</text>
+  <line x1="472" y1="190" x2="672" y2="190" stroke="#D8DDE2"/>
+  <text x="472" y="210" font-size="11" fill="#5A6672">14:02:19 · State check</text>
+  <text x="472" y="226" font-size="11.5" fill="#232B33">Step 1: passed — value matches</text>
+  <line x1="472" y1="238" x2="672" y2="238" stroke="#D8DDE2"/>
+  <text x="472" y="258" font-size="11" fill="#5A6672">14:02:26 · Grounding</text>
+  <text x="472" y="274" font-size="11.5" fill="#232B33">Save resolved via role: AXButton</text>
+  <line x1="472" y1="286" x2="672" y2="286" stroke="#D8DDE2"/>
+  <text x="472" y="306" font-size="11" fill="#5A6672">Finish gate</text>
+  <text x="472" y="322" font-size="11.5" fill="#6B5312">waiting on Step 2 criteria…</text>
+  <!-- footer -->
+  <line x1="206" y1="424" x2="684" y2="424" stroke="#D8DDE2"/>
+  <text x="206" y="446" font-size="12" fill="#5A6672">Steps 2 of 2 · Criteria checked 1 of 2 · Tokens 9,772 · Elapsed 0:41</text>
+  <rect x="612" y="430" width="72" height="28" rx="6" fill="#FFFFFF" stroke="#A63D40"/>
+  <text x="648" y="448" text-anchor="middle" font-size="12.5" font-weight="600" fill="#A63D40">Stop</text>
+  <text x="360" y="516" text-anchor="middle" font-size="12" fill="#5A6672">02 · Run — Executing / Verifying. Criteria chips show form and evidence class; the feed is the trace, rendered live.</text>
+</svg>
