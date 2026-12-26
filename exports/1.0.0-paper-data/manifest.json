@@ -1,9 +1,9 @@
 {
   "export": "1.0.0-paper-data",
   "project": "08-automation-agent (DeskPilot)",
-  "repository_head_at_build": "fcfc55f06ccfdfe493f62f235c5c57b76e55c81d",
-  "file_count": 389,
-  "total_bytes": 2062208,
+  "repository_head_at_build": "bb1b06ff418e74ce22a93e5c565fdf9bf6d62c46",
+  "file_count": 390,
+  "total_bytes": 2110806,
   "files": [
     {
       "path": "campaign/SUMMARY.md",
@@ -1904,6 +1904,11 @@
       "path": "suite/checkers.py",
       "sha256": "98df044fe477b71caaf1d538ae844967f5f67b0b6353759f4ff3351acc23fd84",
       "bytes": 9676
+    },
+    {
+      "path": "suite/manifest.json",
+      "sha256": "949c0d16dca2eab30811c5b6f97aacf39da2655548c1f64528b1544cde73589e",
+      "bytes": 48598
     },
     {
       "path": "suite/manifest.py",

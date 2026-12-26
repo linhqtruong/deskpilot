@@ -75,9 +75,7 @@ def build() -> dict[str, object]:
     for name in SUITE_FILES:
         copy_file(ROOT / "evals" / "tasks" / name, EXPORT / "suite" / name)
     for name in ["SUMMARY.md", "summary.json"]:
-        copy_file(
-            RESULTS / "stage4a-oracle-proof" / name, EXPORT / "suite" / "oracle-proof" / name
-        )
+        copy_file(RESULTS / "stage4a-oracle-proof" / name, EXPORT / "suite" / "oracle-proof" / name)
 
     campaign_source = RESULTS / "stage4-campaign"
     for name in CAMPAIGN_FILES:
@@ -91,9 +89,7 @@ def build() -> dict[str, object]:
             copy_tree(smoke_dir, EXPORT / "smoke" / smoke_dir.name)
 
     for name in ["verification.json", "VERIFICATION.md"]:
-        copy_file(
-            RESULTS / "stage5-verification" / name, EXPORT / "verification" / name
-        )
+        copy_file(RESULTS / "stage5-verification" / name, EXPORT / "verification" / name)
 
     figures = ROOT / "figures"
     for pattern in ["fig*.pdf", "fig*.png", "fig*.svg"]:
@@ -109,7 +105,7 @@ def build() -> dict[str, object]:
     ).stdout.strip()
     entries = []
     for path in sorted(EXPORT.rglob("*")):
-        if path.is_dir() or path.name == "manifest.json":
+        if path.is_dir() or path == EXPORT / "manifest.json":
             continue
         entries.append(
             {
@@ -126,9 +122,7 @@ def build() -> dict[str, object]:
         "total_bytes": sum(int(e["bytes"]) for e in entries),
         "files": entries,
     }
-    (EXPORT / "manifest.json").write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
-    )
+    (EXPORT / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
 
 
@@ -147,7 +141,7 @@ def verify() -> list[str]:
         elif sha256_of(path) != entry["sha256"]:
             problems.append(f"sha256 differs: {relative}")
     for path in sorted(EXPORT.rglob("*")):
-        if path.is_dir() or path.name == "manifest.json":
+        if path.is_dir() or path == EXPORT / "manifest.json":
             continue
         if path.relative_to(EXPORT).as_posix() not in recorded:
             problems.append(f"unrecorded file: {path.relative_to(EXPORT).as_posix()}")
@@ -172,8 +166,7 @@ def main() -> int:
     manifest = build()
     problems = verify()
     print(
-        f"export built: {manifest['file_count']} files, {manifest['total_bytes']} bytes "
-        f"at {EXPORT}"
+        f"export built: {manifest['file_count']} files, {manifest['total_bytes']} bytes at {EXPORT}"
     )
     if problems:
         print(f"post-build verification FAIL: {problems}")
