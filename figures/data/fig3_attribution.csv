@@ -1,0 +1,5 @@
+category,runs,share_of_verdict_failures
+grounding_error,7,0.538
+verification_gap,4,0.308
+verification_failure,1,0.077
+planning_error,1,0.077

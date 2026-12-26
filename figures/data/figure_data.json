@@ -1,0 +1,35 @@
+{
+  "source": "evals/results/stage5-verification/verification.json",
+  "verification": "634 cells compared, 0 mismatches (Stage 5 record)",
+  "campaign_overall": {
+    "verdict_pass": 12,
+    "false_successes": 0,
+    "steps_total": 29,
+    "tokens_in_total": 38513,
+    "tokens_out_total": 10211,
+    "model_calls_total": 66,
+    "wall_clock_s_total": 214.3,
+    "success_rate": {
+      "successes": 12,
+      "total": 25,
+      "rate": 0.48,
+      "wilson95": [
+        0.3,
+        0.665
+      ]
+    },
+    "false_success_rate": {
+      "successes": 0,
+      "total": 25,
+      "rate": 0.0,
+      "wilson95": [
+        0.0,
+        0.133
+      ]
+    }
+  },
+  "notes": [
+    "F5 (harness UML) is a diagram: its class model is the architecture in src/deskpilot as documented in README.md (Core classes / Stage 3 implementations); it plots no data.",
+    "Wall-clock figures are shared-host figures (declared co-tenancy with project 10's bake-off on the M2)."
+  ]
+}

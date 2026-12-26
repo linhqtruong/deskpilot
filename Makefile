@@ -27,3 +27,6 @@ suite-proof:
 .PHONY: app
 app:
 	bash tools/build_app.sh
+
+figures:
+	cd figures && $(PY) build_data.py && for f in fig*.py; do $(PY) $$f; done
