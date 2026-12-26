@@ -28,5 +28,6 @@ suite-proof:
 app:
 	bash tools/build_app.sh
 
+.PHONY: figures
 figures:
-	cd figures && $(PY) build_data.py && for f in fig*.py; do $(PY) $$f; done
+	cd figures && $(CURDIR)/$(PY) build_data.py && for f in fig*.py; do $(CURDIR)/$(PY) $$f; done
