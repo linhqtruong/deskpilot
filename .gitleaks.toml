@@ -1,0 +1,14 @@
+title = "DeskPilot gitleaks configuration"
+
+# One verified false positive: in tests/test_providers_stage3.py the
+# generic-api-key rule matches the environment-variable NAME
+# DESKPILOT_STAGE3_KEY where it is assigned to the api_key_env
+# parameter. It is a name, not a key value: the tests set that
+# variable to the literal placeholder "test-only" and call an
+# .invalid test domain. This allowlist is scoped to that rule, that
+# file, and that string only.
+[[allowlists]]
+description = "Env-var name (not a key value) in provider tests"
+rules = ["generic-api-key"]
+paths = ["tests/test_providers_stage3.py"]
+regexes = ["DESKPILOT_STAGE3_KEY"]
