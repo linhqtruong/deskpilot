@@ -1,9 +1,13 @@
 # Project 08 — Automation AI Agent (from scratch)
 
-Status: SPEC scaffold, Dec 24, 2026. Competitor teardown in progress (research
-launched Dec 24, 23:37 MT). Build starts immediately after Papers 01 and 02
-finish, per Linh's decision Dec 24, 23:38 MT. Architecture sections are filled
-in from the teardown — no coding before the teardown exists.
+Status: COMPLETE through Stage 5 (Dec 25, 2026) — build, UI, campaign,
+independent verification, figures, and the paper-data export are done.
+Remaining work is named in the completion record at the end of this file
+(sandboxed-shell surface; U5 live desktop, parked on the Accessibility
+question; Paper 03; GitHub push) — each gated on Linh's call, none
+scheduled. Original scaffold note, Dec 24, 2026: competitor teardown
+first, no coding before the teardown exists; build per Linh's decision
+Dec 24, 23:38 MT.
 
 ## Purpose
 
@@ -62,7 +66,9 @@ A desktop automation AI agent (computer-use agent) built as:
       suite lives in evals/tasks/ (six families, MAST failure hooks per
       task, checker oracle proof 120/120 with false-success rate
       0.000, hashed manifest, campaign protocol in evals/tasks/README.md).
-      Intervention arms remain Stage 5.
+      The intervention arms were executed as the Stage 3 ladder (one
+      intervention per smoke generation, gens 1–7) plus the Stage 4b
+      campaign arm; Stage 5 closed the project (completion record below).
 
 ## Sequencing
 
@@ -98,3 +104,38 @@ GitHub push -> Paper 03 drafted from eval exports.
    from day one: sealed traces, failure labels, intervention arms, and the
    day-one metrics from BEAT_THEM.md (false-success rate, first-failure
    category, recovery rate, cost-per-successful-task).
+
+## Completion record (Stage 5, Dec 25, 2026)
+
+Stages 0–5 are complete: teardown and design; the harness and trace
+format; perception and the executor; the agent loop and the
+seven-generation intervention ladder; the product UI (design pass,
+then U0–U4 — the live-desktop phase U5 is specified and deliberately
+unbuilt); the frozen 40-task suite with its oracle proof; the Stage 4b
+campaign (25 scored, 15 not run, verdict pass 0.480, **false successes
+0/25**); and this closing stage — an independent verification of every
+headline number (634 cells, 0 mismatches), the Paper 03 figure set
+F1–F6 plotted from the verified numbers and re-inspected as rendered,
+and the manifest-hashed paper-data export
+(`exports/1.0.0-paper-data/`, 390 files, verified). The test suite
+stands at 323 tests, lint and strict type-check clean. The
+plain-language account is `SUMMARY.md`.
+
+Remaining work, named explicitly — nothing here is scheduled, and
+each item is gated on Linh's call:
+
+1. **The sandboxed-shell surface** (a future stage): the 15
+   `not_run_no_surface` suite tasks (all file-ops, three
+   conditionals, one trap, two impossible, one distractor) wait on
+   it. The executor refuses shell actions by design until that
+   stage builds the sandbox.
+2. **U5, the live desktop**: parked on the macOS Accessibility
+   question. The mechanism is proven (an ad-hoc-signed build's
+   preflight returns Unknown under promptingPolicy 0 — no prompt,
+   no Settings entry); the one untested variable is a Developer
+   ID-signed build. Linh's call (parked Dec 25, 2026).
+3. **Paper 03**: written from the export when Linh calls it;
+   papers in this program are serial and the slot is his decision.
+4. **GitHub push**: pre-authorized (Dec 24, 2026), gated on Linh's
+   repo-creation step (the Muse GitHub App cannot create repos).
+   Nothing has been pushed.
