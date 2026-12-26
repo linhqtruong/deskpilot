@@ -19,17 +19,22 @@ notes = [f"n={r['scored']}, total {int(r['tokens_total']):,} tok" for r in data]
 fig, ax = plt.subplots(figsize=(7.0, 3.2))
 y = list(range(len(data)))
 ax.barh(y, per_task, height=0.55, color=SLATE, alpha=0.9)
-for yi, v, note in zip(y, per_task, notes):
-    ax.text(v + 60, yi, f"{v:,.0f} tok/task  ({note})", va="center",
-            fontsize=8, color=INK)
+for yi, v, note in zip(y, per_task, notes, strict=True):
+    ax.text(v + 60, yi, f"{v:,.0f} tok/task  ({note})", va="center", fontsize=8, color=INK)
 ax.set_yticks(y)
 ax.set_yticklabels(fams, fontsize=8)
 ax.invert_yaxis()
 ax.set_xlim(0, max(per_task) * 1.45)
 ax.set_xlabel("Tokens per scored task (in + out, campaign totals)", color=INK)
-ax.text(0.99, -0.95, "Campaign: 48,724 tokens over 25 scored tasks, 66 model calls",
-        transform=ax.get_yaxis_transform(), ha="right", fontsize=7.5,
-        color=SLATE_MID)
+ax.text(
+    0.99,
+    -0.95,
+    "Campaign: 48,724 tokens over 25 scored tasks, 66 model calls",
+    transform=ax.get_yaxis_transform(),
+    ha="right",
+    fontsize=7.5,
+    color=SLATE_MID,
+)
 style_axes(ax, ygrid=False, xgrid=True)
 fig.tight_layout()
 save_chart(fig, "fig6-cost-by-family")

@@ -16,11 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import style  # noqa: E402,F401  (importing applies the house rcParams)
 from style import (  # noqa: E402
-    ATTACK,
-    DEFENSE,
     GRAY_LINE,
-    INK,
-    SLATE,
     SLATE_MID,
 )
 

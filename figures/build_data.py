@@ -49,8 +49,15 @@ def main() -> None:
     # F1 — the generation arc.
     write_csv(
         "fig1_generation_arc.csv",
-        ["gen", "label", "successes", "known_false_successes", "steps", "tokens",
-         "grounding_failures"],
+        [
+            "gen",
+            "label",
+            "successes",
+            "known_false_successes",
+            "steps",
+            "tokens",
+            "grounding_failures",
+        ],
         [
             {
                 "gen": i + 1,
@@ -68,8 +75,17 @@ def main() -> None:
     # F2 — campaign verdicts per family x semantics group.
     write_csv(
         "fig2_family_verdicts.csv",
-        ["group", "family", "semantics", "scored", "verdict_pass", "rate",
-         "wilson_low", "wilson_high", "false_successes"],
+        [
+            "group",
+            "family",
+            "semantics",
+            "scored",
+            "verdict_pass",
+            "rate",
+            "wilson_low",
+            "wilson_high",
+            "false_successes",
+        ],
         [
             {
                 "group": key,
@@ -119,8 +135,15 @@ def main() -> None:
         )
     write_csv(
         "fig4_ladder_deltas.csv",
-        ["transition", "intervention", "delta_successes", "delta_false_successes",
-         "delta_steps", "delta_tokens", "delta_grounding_failures"],
+        [
+            "transition",
+            "intervention",
+            "delta_successes",
+            "delta_false_successes",
+            "delta_steps",
+            "delta_tokens",
+            "delta_grounding_failures",
+        ],
         ladder_rows,
     )
 
@@ -129,8 +152,14 @@ def main() -> None:
     for key, group in campaign["groups"].items():
         family = key.split(":")[0]
         acc = families.setdefault(
-            family, {"scored": 0, "steps_total": 0, "tokens_total": 0,
-                     "model_calls_total": 0, "wall_clock_s_total": 0}
+            family,
+            {
+                "scored": 0,
+                "steps_total": 0,
+                "tokens_total": 0,
+                "model_calls_total": 0,
+                "wall_clock_s_total": 0,
+            },
         )
         acc["scored"] += group["scored"]
         acc["steps_total"] += group["steps_total"]
@@ -139,8 +168,16 @@ def main() -> None:
         acc["wall_clock_s_total"] += group["wall_clock_s_total"]
     write_csv(
         "fig6_cost_by_family.csv",
-        ["family", "scored", "steps_total", "tokens_total", "tokens_per_task",
-         "steps_per_task", "model_calls_total", "wall_clock_s_total"],
+        [
+            "family",
+            "scored",
+            "steps_total",
+            "tokens_total",
+            "tokens_per_task",
+            "steps_per_task",
+            "model_calls_total",
+            "wall_clock_s_total",
+        ],
         [
             {
                 "family": family,
