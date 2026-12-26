@@ -1,0 +1,8 @@
+{
+  "schema": "1.0",
+  "constraints": [],
+  "facts": [
+    "step 0 verified: Enter the text 'Invoice total for Q3: 1240.00' into the note body TextArea",
+    "step 1 verified: Save the note to persist the text"
+  ]
+}

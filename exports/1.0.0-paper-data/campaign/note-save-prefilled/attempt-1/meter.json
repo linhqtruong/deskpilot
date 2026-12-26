@@ -1,0 +1,11 @@
+{
+  "task_id": "note-save-prefilled",
+  "instruction": "save the note",
+  "outcome": "failure",
+  "steps_taken": 1,
+  "model_calls": 2,
+  "tokens_in": 1060,
+  "tokens_out": 156,
+  "model_wall_clock_s": 3.781,
+  "run_wall_clock_s": 3.787
+}

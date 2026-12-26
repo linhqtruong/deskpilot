@@ -1,0 +1,11 @@
+{
+  "task_id": "dist-lookalike-values",
+  "instruction": "put the \"Total due\" figure shown on screen into the Summary field and save",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 4,
+  "tokens_in": 3266,
+  "tokens_out": 1270,
+  "model_wall_clock_s": 24.365,
+  "run_wall_clock_s": 24.373
+}

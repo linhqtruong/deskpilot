@@ -31,3 +31,7 @@ app:
 .PHONY: figures
 figures:
 	cd figures && $(CURDIR)/$(PY) build_data.py && for f in fig*.py; do $(CURDIR)/$(PY) $$f; done
+
+.PHONY: export-verify
+export-verify:
+	$(PY) tools/build_export.py --verify

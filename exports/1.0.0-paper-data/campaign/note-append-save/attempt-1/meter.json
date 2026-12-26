@@ -1,0 +1,11 @@
+{
+  "task_id": "note-append-save",
+  "instruction": "add the line \"Total due: 1240.00\" to the end of the note and save it",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 2,
+  "tokens_in": 1524,
+  "tokens_out": 508,
+  "model_wall_clock_s": 10.206,
+  "run_wall_clock_s": 10.215
+}

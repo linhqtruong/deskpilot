@@ -1,0 +1,11 @@
+{
+  "task_id": "note-replace-draft-save",
+  "instruction": "replace the whole note with \"Final: meeting moved to Friday.\" and save it",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 2,
+  "tokens_in": 1508,
+  "tokens_out": 444,
+  "model_wall_clock_s": 8.489,
+  "run_wall_clock_s": 8.494
+}

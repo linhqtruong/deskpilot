@@ -1,0 +1,7 @@
+{
+  "schema": "1.0",
+  "constraints": [],
+  "facts": [
+    "step 0 verified: Type the specified text into the note body"
+  ]
+}

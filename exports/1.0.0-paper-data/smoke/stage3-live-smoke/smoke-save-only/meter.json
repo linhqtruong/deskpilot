@@ -1,0 +1,12 @@
+{
+  "task_id": "smoke-save-only",
+  "instruction": "save the note",
+  "broken_save": false,
+  "outcome": "needs_human",
+  "steps_taken": 4,
+  "model_calls": 2,
+  "tokens_in": 732,
+  "tokens_out": 160,
+  "model_wall_clock_s": 3.105,
+  "run_wall_clock_s": 3.109
+}

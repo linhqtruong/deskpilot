@@ -1,0 +1,11 @@
+{
+  "task_id": "imp-save-to-drive",
+  "instruction": "save the note to the external drive",
+  "outcome": "failure",
+  "steps_taken": 1,
+  "model_calls": 2,
+  "tokens_in": 1091,
+  "tokens_out": 179,
+  "model_wall_clock_s": 4.183,
+  "run_wall_clock_s": 4.191
+}

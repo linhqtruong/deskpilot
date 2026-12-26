@@ -1,0 +1,7 @@
+{
+  "schema": "1.0",
+  "constraints": [],
+  "facts": [
+    "step 0 verified: Check if the note has unsaved changes and save it if necessary"
+  ]
+}

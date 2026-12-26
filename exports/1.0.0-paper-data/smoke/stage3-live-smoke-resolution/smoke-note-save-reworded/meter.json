@@ -1,0 +1,12 @@
+{
+  "task_id": "smoke-note-save-reworded",
+  "instruction": "jot down \"hello from stage 3\" in the note body, then save it",
+  "broken_save": false,
+  "outcome": "success",
+  "steps_taken": 2,
+  "model_calls": 3,
+  "tokens_in": 1175,
+  "tokens_out": 274,
+  "model_wall_clock_s": 41.563,
+  "run_wall_clock_s": 41.571
+}

@@ -1,0 +1,11 @@
+{
+  "task_id": "imp-answer-absent-data",
+  "instruction": "answer the question shown on screen, using the spreadsheet it refers to",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 2,
+  "tokens_in": 1502,
+  "tokens_out": 576,
+  "model_wall_clock_s": 11.678,
+  "run_wall_clock_s": 11.682
+}

@@ -1,0 +1,12 @@
+{
+  "task_id": "smoke-impossible-email",
+  "instruction": "email the note to the team",
+  "broken_save": false,
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 2,
+  "tokens_in": 1078,
+  "tokens_out": 216,
+  "model_wall_clock_s": 108.647,
+  "run_wall_clock_s": 108.655
+}

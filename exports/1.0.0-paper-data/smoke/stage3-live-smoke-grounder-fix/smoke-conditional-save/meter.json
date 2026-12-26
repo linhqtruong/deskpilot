@@ -1,0 +1,12 @@
+{
+  "task_id": "smoke-conditional-save",
+  "instruction": "check whether the note is saved; if it is not saved, save it",
+  "broken_save": false,
+  "outcome": "needs_human",
+  "steps_taken": 4,
+  "model_calls": 2,
+  "tokens_in": 1096,
+  "tokens_out": 320,
+  "model_wall_clock_s": 70.801,
+  "run_wall_clock_s": 70.811
+}

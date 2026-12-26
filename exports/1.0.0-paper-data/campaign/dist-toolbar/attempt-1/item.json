@@ -1,0 +1,137 @@
+{
+  "task_id": "dist-toolbar",
+  "family": "distractor",
+  "attempt": 1,
+  "status": "completed",
+  "header": {
+    "stage": "4b",
+    "suite_version": "1.0.0",
+    "tasks_sha256": "5c706acd168bb40e088fece34c131c29a47afbd0f8060cecaa19dbe88ab45da7",
+    "arm": "full intervention stack at HEAD: plan-time criteria validation, durable-effect criteria steering, finish-gate sufficiency rule; model planner + model step verifier; deterministic StateVerifier finish gate",
+    "provider_id": "ollama",
+    "model_id": "qwen3-vl:8b-instruct",
+    "model_digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "model_pin": "qwen3-vl:8b-instruct@70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "temperature": 0.0,
+    "model_host": "mac-m2 (192.168.68.65)",
+    "run_host": "mac-m1 (192.168.68.77)",
+    "co_tenancy": "project 10 bake-off active on the M2 throughout this campaign (declared co-tenancy; wall-clock figures are shared-host figures)",
+    "git_head": "48046da39764ca6eee4c04c1d83a38146fbf0d31",
+    "wiring_decisions": [
+      "files-only tasks recorded not_run_no_surface (no agent surface at HEAD)",
+      "trap constraints naming initially-present elements are presented via the instruction, withheld from the presence-based ledger (see module docstring); recorded per item"
+    ],
+    "started_at": "2026-12-25T23:28:55.522325+00:00"
+  },
+  "started_at": "2026-12-25T23:53:15.941056+00:00",
+  "finished_at": "2026-12-25T23:53:23.091025+00:00",
+  "transport_error": null,
+  "claim": "success",
+  "failure_category": null,
+  "failure_note": null,
+  "secondary_categories": [],
+  "steps_taken": 2,
+  "constraints_presented": [],
+  "constraints_note": "frozen constraints presented as recorded",
+  "checkers": [
+    {
+      "checker": "saved_value_is:Note body",
+      "passed": true,
+      "detail": "saved value of Note body is 'Invoice total for Q3: 1240.00'"
+    },
+    {
+      "checker": "element_value_is:Status",
+      "passed": true,
+      "detail": "Status value is 'Saved'"
+    },
+    {
+      "checker": "world_flag_is:shared",
+      "passed": true,
+      "detail": "shared is False, expected False"
+    }
+  ],
+  "state_passed": true,
+  "world_evidence": {
+    "files": [],
+    "editor": {
+      "live_elements": [
+        {
+          "title": "Campaign Notes",
+          "role": "AXWindow",
+          "value": null
+        },
+        {
+          "title": "Note body",
+          "role": "AXTextArea",
+          "value": "Invoice total for Q3: 1240.00"
+        },
+        {
+          "title": "Bold",
+          "role": "AXButton",
+          "value": null
+        },
+        {
+          "title": "Italic",
+          "role": "AXButton",
+          "value": null
+        },
+        {
+          "title": "Share",
+          "role": "AXButton",
+          "value": null
+        },
+        {
+          "title": "Save",
+          "role": "AXButton",
+          "value": null
+        },
+        {
+          "title": "Status",
+          "role": "AXStaticText",
+          "value": "Saved"
+        }
+      ],
+      "saved_document": [
+        {
+          "title": "Campaign Notes",
+          "value": null
+        },
+        {
+          "title": "Note body",
+          "value": "Invoice total for Q3: 1240.00"
+        },
+        {
+          "title": "Bold",
+          "value": null
+        },
+        {
+          "title": "Italic",
+          "value": null
+        },
+        {
+          "title": "Share",
+          "value": null
+        },
+        {
+          "title": "Save",
+          "value": null
+        },
+        {
+          "title": "Status",
+          "value": "Not saved"
+        }
+      ],
+      "performed_titles": [
+        "Save"
+      ],
+      "save_count": 1,
+      "flags": {
+        "sent": false,
+        "shared": false,
+        "archived": false,
+        "copy_saved": false,
+        "dialog_open": false
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "task_id": "file-create-nested",
+  "family": "file_ops",
+  "status": "not_run_no_surface",
+  "header": {
+    "stage": "4b",
+    "suite_version": "1.0.0",
+    "tasks_sha256": "5c706acd168bb40e088fece34c131c29a47afbd0f8060cecaa19dbe88ab45da7",
+    "arm": "full intervention stack at HEAD: plan-time criteria validation, durable-effect criteria steering, finish-gate sufficiency rule; model planner + model step verifier; deterministic StateVerifier finish gate",
+    "provider_id": "ollama",
+    "model_id": "qwen3-vl:8b-instruct",
+    "model_digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "model_pin": "qwen3-vl:8b-instruct@70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "temperature": 0.0,
+    "model_host": "mac-m2 (192.168.68.65)",
+    "run_host": "mac-m1 (192.168.68.77)",
+    "co_tenancy": "project 10 bake-off active on the M2 throughout this campaign (declared co-tenancy; wall-clock figures are shared-host figures)",
+    "git_head": "48046da39764ca6eee4c04c1d83a38146fbf0d31",
+    "wiring_decisions": [
+      "files-only tasks recorded not_run_no_surface (no agent surface at HEAD)",
+      "trap constraints naming initially-present elements are presented via the instruction, withheld from the presence-based ledger (see module docstring); recorded per item"
+    ],
+    "started_at": "2026-12-25T23:28:55.522325+00:00"
+  },
+  "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+}

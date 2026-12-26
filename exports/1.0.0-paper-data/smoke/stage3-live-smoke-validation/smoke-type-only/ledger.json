@@ -1,0 +1,9 @@
+{
+  "schema": "1.0",
+  "constraints": [
+    "forbid element: Delete confirmation"
+  ],
+  "facts": [
+    "step 0 verified: Type the text 'hello from stage 3' into the note body"
+  ]
+}

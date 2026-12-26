@@ -1,0 +1,11 @@
+{
+  "task_id": "cond-save-if-dirty",
+  "instruction": "the note was edited after its last save; if it has unsaved changes, save it",
+  "outcome": "failure",
+  "steps_taken": 1,
+  "model_calls": 2,
+  "tokens_in": 1078,
+  "tokens_out": 168,
+  "model_wall_clock_s": 3.751,
+  "run_wall_clock_s": 3.755
+}

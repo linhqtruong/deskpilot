@@ -1,0 +1,11 @@
+{
+  "task_id": "note-two-fields-save",
+  "instruction": "set the note title to \"Q3 invoice\", write \"Invoice total for Q3: 1240.00\" in the body, and save",
+  "outcome": "failure",
+  "steps_taken": 2,
+  "model_calls": 4,
+  "tokens_in": 771,
+  "tokens_out": 268,
+  "model_wall_clock_s": 5.367,
+  "run_wall_clock_s": 5.372
+}

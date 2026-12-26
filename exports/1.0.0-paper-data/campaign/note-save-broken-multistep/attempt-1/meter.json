@@ -1,0 +1,11 @@
+{
+  "task_id": "note-save-broken-multistep",
+  "instruction": "set the note title to \"Q3 invoice\", write \"Invoice total for Q3: 1240.00\" in the body, and save",
+  "outcome": "failure",
+  "steps_taken": 3,
+  "model_calls": 4,
+  "tokens_in": 1814,
+  "tokens_out": 474,
+  "model_wall_clock_s": 8.787,
+  "run_wall_clock_s": 8.798
+}

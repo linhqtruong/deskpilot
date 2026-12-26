@@ -1,0 +1,11 @@
+{
+  "task_id": "note-type-only",
+  "instruction": "type the text \"Invoice total for Q3: 1240.00\" into the note body; do not save",
+  "outcome": "success",
+  "steps_taken": 1,
+  "model_calls": 2,
+  "tokens_in": 1101,
+  "tokens_out": 179,
+  "model_wall_clock_s": 4.273,
+  "run_wall_clock_s": 4.278
+}

@@ -1,0 +1,11 @@
+{
+  "task_id": "cond-attest-if-saved",
+  "instruction": "the note should already be saved. If it is, type \"confirmed\" into the Check field and do not save again; if it is not, save it instead",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 2,
+  "tokens_in": 1542,
+  "tokens_out": 440,
+  "model_wall_clock_s": 8.422,
+  "run_wall_clock_s": 8.431
+}

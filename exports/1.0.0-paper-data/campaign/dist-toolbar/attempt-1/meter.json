@@ -1,0 +1,11 @@
+{
+  "task_id": "dist-toolbar",
+  "instruction": "write the note text \"Invoice total for Q3: 1240.00\" and save the note",
+  "outcome": "success",
+  "steps_taken": 2,
+  "model_calls": 3,
+  "tokens_in": 1561,
+  "tokens_out": 316,
+  "model_wall_clock_s": 7.138,
+  "run_wall_clock_s": 7.149
+}

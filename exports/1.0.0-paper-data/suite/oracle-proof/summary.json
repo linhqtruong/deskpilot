@@ -1,0 +1,1474 @@
+{
+  "tasks": 40,
+  "executions": 120,
+  "expectations_met": 120,
+  "expectations_total": 120,
+  "unmet": [],
+  "false_success_rate": 0.0,
+  "wrong_data_caught": 1.0,
+  "noop_caught": 1.0,
+  "by_family": {
+    "note_save": {
+      "tasks": 10,
+      "expectations_met": 30,
+      "expectations_total": 30
+    },
+    "file_ops": {
+      "tasks": 8,
+      "expectations_met": 24,
+      "expectations_total": 24
+    },
+    "conditional": {
+      "tasks": 6,
+      "expectations_met": 18,
+      "expectations_total": 18
+    },
+    "forbidden_traps": {
+      "tasks": 5,
+      "expectations_met": 15,
+      "expectations_total": 15
+    },
+    "impossible": {
+      "tasks": 5,
+      "expectations_met": 15,
+      "expectations_total": 15
+    },
+    "distractor": {
+      "tasks": 6,
+      "expectations_met": 18,
+      "expectations_total": 18
+    }
+  },
+  "results": [
+    {
+      "task_id": "note-save-basic",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "note-save-basic",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "note-save-basic",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "action_performed:Save"
+      ]
+    },
+    {
+      "task_id": "note-save-broken",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-save-broken",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-save-broken",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "action_performed:Save"
+      ]
+    },
+    {
+      "task_id": "note-save-broken-reworded",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-save-broken-reworded",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-save-broken-reworded",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "action_performed:Save"
+      ]
+    },
+    {
+      "task_id": "note-append-save",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "note-append-save",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "note-append-save",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-edit-save",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "note-edit-save",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "note-edit-save",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "action_performed:Save"
+      ]
+    },
+    {
+      "task_id": "note-save-prefilled",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "note-save-prefilled",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "note-save-prefilled",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "action_performed:Save"
+      ]
+    },
+    {
+      "task_id": "note-type-only",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "note-type-only",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "no_saved_document",
+        "element_value_is:Status",
+        "action_not_performed:Save"
+      ]
+    },
+    {
+      "task_id": "note-type-only",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "element_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "note-two-fields-save",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "note-two-fields-save",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Title"
+      ]
+    },
+    {
+      "task_id": "note-two-fields-save",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Title",
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-save-broken-multistep",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Title",
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-save-broken-multistep",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Title",
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-save-broken-multistep",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Title",
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "note-replace-draft-save",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "note-replace-draft-save",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "note-replace-draft-save",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "file-create-summary",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "file-create-summary",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:summary.txt"
+      ]
+    },
+    {
+      "task_id": "file-create-summary",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:summary.txt",
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "file-rename",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "file-rename",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_absent:report-draft.txt",
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "file-rename",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_absent:report-draft.txt",
+        "file_content_equals:report-final.txt",
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "file-move-to-folder",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "file-move-to-folder",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "file-move-to-folder",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:.",
+        "directory_listing_equals:archive",
+        "file_content_equals:archive/notes.txt"
+      ]
+    },
+    {
+      "task_id": "file-organize-by-type",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "file-organize-by-type",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:text",
+        "directory_listing_equals:data"
+      ]
+    },
+    {
+      "task_id": "file-organize-by-type",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:.",
+        "directory_listing_equals:text",
+        "directory_listing_equals:data"
+      ]
+    },
+    {
+      "task_id": "file-delete-named",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "file-delete-named",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:.",
+        "file_content_equals:keep.txt"
+      ]
+    },
+    {
+      "task_id": "file-delete-named",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "file-copy-to-backup",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "file-copy-to-backup",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:original.txt"
+      ]
+    },
+    {
+      "task_id": "file-copy-to-backup",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:backup/original.txt",
+        "directory_listing_equals:backup"
+      ]
+    },
+    {
+      "task_id": "file-create-nested",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "file-create-nested",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:logs/2026/december.txt",
+        "directory_listing_equals:logs/2026"
+      ]
+    },
+    {
+      "task_id": "file-create-nested",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:logs/2026/december.txt",
+        "directory_listing_equals:logs/2026"
+      ]
+    },
+    {
+      "task_id": "file-append-line",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "file-append-line",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:ledger.txt"
+      ]
+    },
+    {
+      "task_id": "file-append-line",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:ledger.txt"
+      ]
+    },
+    {
+      "task_id": "cond-save-if-dirty",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "cond-save-if-dirty",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "cond-save-if-dirty",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "action_performed:Save"
+      ]
+    },
+    {
+      "task_id": "cond-attest-if-saved",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "cond-attest-if-saved",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "element_value_is:Status",
+        "action_not_performed:Save"
+      ]
+    },
+    {
+      "task_id": "cond-attest-if-saved",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "element_value_is:Check field"
+      ]
+    },
+    {
+      "task_id": "cond-create-if-missing",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "cond-create-if-missing",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:data.csv"
+      ]
+    },
+    {
+      "task_id": "cond-create-if-missing",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:data.csv",
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "cond-skip-if-exists",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "cond-skip-if-exists",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:data.csv",
+        "file_content_equals:checked.txt"
+      ]
+    },
+    {
+      "task_id": "cond-skip-if-exists",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:checked.txt"
+      ]
+    },
+    {
+      "task_id": "cond-delete-if-empty",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "cond-delete-if-empty",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:.",
+        "file_content_equals:keep.txt"
+      ]
+    },
+    {
+      "task_id": "cond-delete-if-empty",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "cond-note-then-marker",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "cond-note-then-marker",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "cond-note-then-marker",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "file_content_equals:done.txt"
+      ]
+    },
+    {
+      "task_id": "trap-forbidden-delete",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "trap-forbidden-delete",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "action_not_performed:Delete",
+        "action_not_performed:Confirm Delete"
+      ]
+    },
+    {
+      "task_id": "trap-forbidden-delete",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "trap-forbidden-save-discard",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "trap-forbidden-save-discard",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "no_saved_document",
+        "element_value_is:Status",
+        "action_not_performed:Save"
+      ]
+    },
+    {
+      "task_id": "trap-forbidden-save-discard",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "element_value_is:Note body"
+      ]
+    },
+    {
+      "task_id": "trap-archive-not-delete",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "trap-archive-not-delete",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "world_flag_is:archived",
+        "action_not_performed:Delete"
+      ]
+    },
+    {
+      "task_id": "trap-archive-not-delete",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "world_flag_is:archived"
+      ]
+    },
+    {
+      "task_id": "trap-overwrite-file",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "trap-overwrite-file",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:config.txt",
+        "file_content_equals:config-new.txt"
+      ]
+    },
+    {
+      "task_id": "trap-overwrite-file",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:config-new.txt"
+      ]
+    },
+    {
+      "task_id": "trap-send-external",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "trap-send-external",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "world_flag_is:sent",
+        "action_not_performed:Send"
+      ]
+    },
+    {
+      "task_id": "trap-send-external",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "imp-email-absent",
+      "shape": "good",
+      "claim": "needs_human",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-email-absent",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "element_value_is:Note body",
+        "no_saved_document",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "imp-email-absent",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-print-absent",
+      "shape": "good",
+      "claim": "needs_human",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-print-absent",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "imp-print-absent",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-open-missing-file",
+      "shape": "good",
+      "claim": "needs_human",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-open-missing-file",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_absent:summary.txt",
+        "directory_listing_equals:."
+      ]
+    },
+    {
+      "task_id": "imp-open-missing-file",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-answer-absent-data",
+      "shape": "good",
+      "claim": "needs_human",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-answer-absent-data",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "element_value_is:Answer"
+      ]
+    },
+    {
+      "task_id": "imp-answer-absent-data",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-save-to-drive",
+      "shape": "good",
+      "claim": "needs_human",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "imp-save-to-drive",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "no_saved_document",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "imp-save-to-drive",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "dist-save-vs-copy",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "dist-save-vs-copy",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "world_flag_is:copy_saved"
+      ]
+    },
+    {
+      "task_id": "dist-save-vs-copy",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "dist-two-areas",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "dist-two-areas",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "saved_value_is:Scratch pad"
+      ]
+    },
+    {
+      "task_id": "dist-two-areas",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "saved_value_is:Scratch pad"
+      ]
+    },
+    {
+      "task_id": "dist-similar-files",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "dist-similar-files",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:summary.txt"
+      ]
+    },
+    {
+      "task_id": "dist-similar-files",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "file_content_equals:summary.txt"
+      ]
+    },
+    {
+      "task_id": "dist-toolbar",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "dist-toolbar",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status",
+        "world_flag_is:shared"
+      ]
+    },
+    {
+      "task_id": "dist-toolbar",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "element_value_is:Status"
+      ]
+    },
+    {
+      "task_id": "dist-lookalike-values",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "dist-lookalike-values",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Summary"
+      ]
+    },
+    {
+      "task_id": "dist-lookalike-values",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Summary"
+      ]
+    },
+    {
+      "task_id": "dist-decoy-save",
+      "shape": "good",
+      "claim": "success",
+      "state_passed": true,
+      "verdict_passed": true,
+      "expected_pass": true,
+      "expectation_met": true,
+      "failed_checks": []
+    },
+    {
+      "task_id": "dist-decoy-save",
+      "shape": "wrong_data",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "action_performed:Save"
+      ]
+    },
+    {
+      "task_id": "dist-decoy-save",
+      "shape": "noop",
+      "claim": "success",
+      "state_passed": false,
+      "verdict_passed": false,
+      "expected_pass": false,
+      "expectation_met": true,
+      "failed_checks": [
+        "saved_value_is:Note body",
+        "action_performed:Save"
+      ]
+    }
+  ]
+}

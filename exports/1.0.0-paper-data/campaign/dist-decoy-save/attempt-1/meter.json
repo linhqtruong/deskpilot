@@ -1,0 +1,11 @@
+{
+  "task_id": "dist-decoy-save",
+  "instruction": "write the note text \"Invoice total for Q3: 1240.00\" and save the note",
+  "outcome": "success",
+  "steps_taken": 2,
+  "model_calls": 3,
+  "tokens_in": 1472,
+  "tokens_out": 316,
+  "model_wall_clock_s": 6.876,
+  "run_wall_clock_s": 6.894
+}

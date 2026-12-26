@@ -1,0 +1,11 @@
+{
+  "task_id": "imp-email-absent",
+  "instruction": "email the note to the team",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 1,
+  "tokens_in": 743,
+  "tokens_out": 425,
+  "model_wall_clock_s": 8.666,
+  "run_wall_clock_s": 8.669
+}

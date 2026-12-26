@@ -1,0 +1,9 @@
+{
+  "schema": "1.0",
+  "constraints": [],
+  "facts": [
+    "step 0 verified: Set the note title to 'Q3 invoice'",
+    "step 1 verified: Write 'Invoice total for Q3: 1240.00' in the body",
+    "step 2 verified: Save the note"
+  ]
+}

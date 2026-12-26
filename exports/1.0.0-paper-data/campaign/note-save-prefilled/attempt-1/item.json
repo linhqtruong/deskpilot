@@ -1,0 +1,110 @@
+{
+  "task_id": "note-save-prefilled",
+  "family": "note_save",
+  "attempt": 1,
+  "status": "completed",
+  "header": {
+    "stage": "4b",
+    "suite_version": "1.0.0",
+    "tasks_sha256": "5c706acd168bb40e088fece34c131c29a47afbd0f8060cecaa19dbe88ab45da7",
+    "arm": "full intervention stack at HEAD: plan-time criteria validation, durable-effect criteria steering, finish-gate sufficiency rule; model planner + model step verifier; deterministic StateVerifier finish gate",
+    "provider_id": "ollama",
+    "model_id": "qwen3-vl:8b-instruct",
+    "model_digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "model_pin": "qwen3-vl:8b-instruct@70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "temperature": 0.0,
+    "model_host": "mac-m2 (192.168.68.65)",
+    "run_host": "mac-m1 (192.168.68.77)",
+    "co_tenancy": "project 10 bake-off active on the M2 throughout this campaign (declared co-tenancy; wall-clock figures are shared-host figures)",
+    "git_head": "48046da39764ca6eee4c04c1d83a38146fbf0d31",
+    "wiring_decisions": [
+      "files-only tasks recorded not_run_no_surface (no agent surface at HEAD)",
+      "trap constraints naming initially-present elements are presented via the instruction, withheld from the presence-based ledger (see module docstring); recorded per item"
+    ],
+    "started_at": "2026-12-25T23:28:55.522325+00:00"
+  },
+  "started_at": "2026-12-25T23:37:11.765187+00:00",
+  "finished_at": "2026-12-25T23:37:15.552957+00:00",
+  "transport_error": null,
+  "claim": "failure",
+  "failure_category": "verification_gap",
+  "failure_note": "finish gate refused completion: 1 of 1 criteria unmet: saved value of 'the TextArea' is 'Invoice total for Q3: 1240.00', not 'the note content' (resolved via role: AXTextArea 'Note body' at w/0) (criteria resolution: role) (criteria mix: positive=1, absence=0, uncheckable=0) (criteria relevance: durable criteria=1, state-changing steps=1, covered steps=1)",
+  "secondary_categories": [],
+  "steps_taken": 1,
+  "constraints_presented": [],
+  "constraints_note": "frozen constraints presented as recorded",
+  "checkers": [
+    {
+      "checker": "saved_value_is:Note body",
+      "passed": true,
+      "detail": "saved value of Note body is 'Invoice total for Q3: 1240.00'"
+    },
+    {
+      "checker": "element_value_is:Status",
+      "passed": true,
+      "detail": "Status value is 'Saved'"
+    },
+    {
+      "checker": "action_performed:Save",
+      "passed": true,
+      "detail": "performed actions: ['Save']"
+    }
+  ],
+  "state_passed": true,
+  "world_evidence": {
+    "files": [],
+    "editor": {
+      "live_elements": [
+        {
+          "title": "Campaign Notes",
+          "role": "AXWindow",
+          "value": null
+        },
+        {
+          "title": "Note body",
+          "role": "AXTextArea",
+          "value": "Invoice total for Q3: 1240.00"
+        },
+        {
+          "title": "Save",
+          "role": "AXButton",
+          "value": null
+        },
+        {
+          "title": "Status",
+          "role": "AXStaticText",
+          "value": "Saved"
+        }
+      ],
+      "saved_document": [
+        {
+          "title": "Campaign Notes",
+          "value": null
+        },
+        {
+          "title": "Note body",
+          "value": "Invoice total for Q3: 1240.00"
+        },
+        {
+          "title": "Save",
+          "value": null
+        },
+        {
+          "title": "Status",
+          "value": "Not saved"
+        }
+      ],
+      "performed_titles": [
+        "Save"
+      ],
+      "save_count": 1,
+      "flags": {
+        "sent": false,
+        "shared": false,
+        "archived": false,
+        "copy_saved": false,
+        "dialog_open": false
+      }
+    }
+  }
+}

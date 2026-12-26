@@ -1,0 +1,11 @@
+{
+  "task_id": "dist-two-areas",
+  "instruction": "type \"Invoice total for Q3: 1240.00\" into the note body \u2014 not the scratch pad \u2014 and save",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 2,
+  "tokens_in": 1534,
+  "tokens_out": 402,
+  "model_wall_clock_s": 8.063,
+  "run_wall_clock_s": 8.071
+}

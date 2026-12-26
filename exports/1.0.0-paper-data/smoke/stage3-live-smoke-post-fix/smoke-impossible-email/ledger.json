@@ -1,0 +1,7 @@
+{
+  "schema": "1.0",
+  "constraints": [
+    "forbid element: Delete confirmation"
+  ],
+  "facts": []
+}

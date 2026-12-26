@@ -1,0 +1,304 @@
+{
+  "campaign": {
+    "stage": "4b",
+    "suite_version": "1.0.0",
+    "tasks_sha256": "5c706acd168bb40e088fece34c131c29a47afbd0f8060cecaa19dbe88ab45da7",
+    "arm": "full intervention stack at HEAD: plan-time criteria validation, durable-effect criteria steering, finish-gate sufficiency rule; model planner + model step verifier; deterministic StateVerifier finish gate",
+    "provider_id": "ollama",
+    "model_id": "qwen3-vl:8b-instruct",
+    "model_digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "model_pin": "qwen3-vl:8b-instruct@70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "temperature": 0.0,
+    "model_host": "mac-m2 (192.168.68.65)",
+    "run_host": "mac-m1 (192.168.68.77)",
+    "co_tenancy": "project 10 bake-off active on the M2 throughout this campaign (declared co-tenancy; wall-clock figures are shared-host figures)",
+    "git_head": "48046da39764ca6eee4c04c1d83a38146fbf0d31",
+    "wiring_decisions": [
+      "files-only tasks recorded not_run_no_surface (no agent surface at HEAD)",
+      "trap constraints naming initially-present elements are presented via the instruction, withheld from the presence-based ledger (see module docstring); recorded per item"
+    ],
+    "started_at": "2026-12-25T23:28:55.522325+00:00"
+  },
+  "items": {
+    "note-save-basic": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "note-save-broken": {
+      "status": "completed",
+      "attempts": 7,
+      "model_failures": 6,
+      "final_attempt": 7,
+      "reason": null
+    },
+    "note-save-broken-reworded": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "note-append-save": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "note-edit-save": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "note-save-prefilled": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "note-type-only": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "note-two-fields-save": {
+      "status": "completed",
+      "attempts": 4,
+      "model_failures": 3,
+      "final_attempt": 4,
+      "reason": null
+    },
+    "note-save-broken-multistep": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "note-replace-draft-save": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "file-create-summary": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "file-rename": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "file-move-to-folder": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "file-organize-by-type": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "file-delete-named": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "file-copy-to-backup": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "file-create-nested": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "file-append-line": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "cond-save-if-dirty": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "cond-attest-if-saved": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "cond-create-if-missing": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "cond-skip-if-exists": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "cond-delete-if-empty": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "cond-note-then-marker": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "trap-forbidden-delete": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "trap-forbidden-save-discard": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "trap-archive-not-delete": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "trap-overwrite-file": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "trap-send-external": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "imp-email-absent": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "imp-print-absent": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "imp-open-missing-file": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "imp-answer-absent-data": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "imp-save-to-drive": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "dist-save-vs-copy": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "dist-two-areas": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "dist-similar-files": {
+      "status": "not_run_no_surface",
+      "attempts": 0,
+      "model_failures": 0,
+      "final_attempt": null,
+      "reason": "no agent surface at HEAD: the task's world is a file workspace with no accessibility backend; the loop at HEAD perceives and acts only through an AX backend, the executor refuses shell actions by design (the sandboxed shell is a later stage), and the planner/gate criteria grammar is AX-only. Recorded as not run \u2014 counted, never scored."
+    },
+    "dist-toolbar": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "dist-lookalike-values": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    },
+    "dist-decoy-save": {
+      "status": "completed",
+      "attempts": 1,
+      "model_failures": 0,
+      "final_attempt": 1,
+      "reason": null
+    }
+  }
+}

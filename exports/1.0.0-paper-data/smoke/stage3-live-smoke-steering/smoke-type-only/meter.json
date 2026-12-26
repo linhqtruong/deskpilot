@@ -1,0 +1,12 @@
+{
+  "task_id": "smoke-type-only",
+  "instruction": "type the text \"hello from stage 3\" into the note body; do not save",
+  "broken_save": false,
+  "outcome": "success",
+  "steps_taken": 1,
+  "model_calls": 2,
+  "tokens_in": 1071,
+  "tokens_out": 159,
+  "model_wall_clock_s": 72.684,
+  "run_wall_clock_s": 72.69
+}

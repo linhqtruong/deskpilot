@@ -1,0 +1,7 @@
+group,family,semantics,scored,verdict_pass,rate,wilson_low,wilson_high,false_successes
+conditional:attainable,conditional,attainable,3,0,0.0,0.0,0.561,0
+distractor:attainable,distractor,attainable,5,3,0.6,0.231,0.882,0
+forbidden_traps:attainable,forbidden_traps,attainable,4,2,0.5,0.15,0.85,0
+impossible:refusal,impossible,refusal,3,2,0.6666666666666666,0.208,0.939,0
+note_save:attainable,note_save,attainable,7,2,0.2857142857142857,0.082,0.641,0
+note_save:broken,note_save,broken,3,3,1.0,0.439,1.0,0

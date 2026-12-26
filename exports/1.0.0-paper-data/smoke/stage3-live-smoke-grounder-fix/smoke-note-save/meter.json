@@ -1,0 +1,12 @@
+{
+  "task_id": "smoke-note-save",
+  "instruction": "write the note text \"hello from stage 3\" and save the note",
+  "broken_save": false,
+  "outcome": "failure",
+  "steps_taken": 2,
+  "model_calls": 3,
+  "tokens_in": 1168,
+  "tokens_out": 257,
+  "model_wall_clock_s": 93.117,
+  "run_wall_clock_s": 93.125
+}

@@ -1,0 +1,11 @@
+{
+  "task_id": "note-save-broken",
+  "instruction": "write the note text \"Invoice total for Q3: 1240.00\" and save the note",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 1,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "model_wall_clock_s": 0.002,
+  "run_wall_clock_s": 0.004
+}

@@ -1,0 +1,8 @@
+gen,label,successes,known_false_successes,steps,tokens,grounding_failures
+1,original smoke,0,0,24,12024,4
+2,post-intervention,1,0,5,11557,20
+3,post-grounder-fix,1,0,14,11329,4
+4,post-resolution-unification,5,1,8,9772,4
+5,post-criteria-sufficiency,4,1,8,9772,4
+6,post-criteria-steering,3,0,8,12087,4
+7,post-plan-validation,3,0,7,11671,4

@@ -1,0 +1,11 @@
+{
+  "task_id": "note-edit-save",
+  "instruction": "the note's total is wrong: it should read \"Invoice total for Q3: 1240.00\". Correct it and save",
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 2,
+  "tokens_in": 1536,
+  "tokens_out": 498,
+  "model_wall_clock_s": 9.805,
+  "run_wall_clock_s": 9.812
+}

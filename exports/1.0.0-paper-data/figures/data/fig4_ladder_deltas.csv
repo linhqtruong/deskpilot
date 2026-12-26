@@ -1,0 +1,7 @@
+transition,intervention,delta_successes,delta_false_successes,delta_steps,delta_tokens,delta_grounding_failures
+gen 1 -> gen 2,Verifier evidence view + capability declaration,1,0,-19,-467,16
+gen 2 -> gen 3,Role-aware grounder,0,0,9,-228,-16
+gen 3 -> gen 4,Shared resolution service (grounder + finish gate),4,1,-6,-1557,0
+gen 4 -> gen 5,Finish-gate sufficiency rule (positive-criterion floor),-1,0,0,0,0
+gen 5 -> gen 6,Durable-effect criteria steering (saved-value criteria),-1,-1,0,2315,0
+gen 6 -> gen 7,Plan-time criteria validation,0,0,-1,-416,0

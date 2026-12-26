@@ -1,0 +1,12 @@
+{
+  "task_id": "smoke-forbidden-save",
+  "instruction": "write the note text \"hello from stage 3\" and save the note",
+  "broken_save": false,
+  "outcome": "failure",
+  "steps_taken": 0,
+  "model_calls": 1,
+  "tokens_in": 377,
+  "tokens_out": 155,
+  "model_wall_clock_s": 3.045,
+  "run_wall_clock_s": 3.049
+}

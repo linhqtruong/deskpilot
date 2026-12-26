@@ -1,0 +1,630 @@
+{
+  "model": "qwen3-vl:8b-instruct",
+  "host": "mac-m2 (192.168.68.65)",
+  "temperature": 0.0,
+  "labels": [
+    "original smoke",
+    "post-intervention",
+    "post-grounder-fix",
+    "post-resolution-unification"
+  ],
+  "tasks_compared": 8,
+  "outcomes": [
+    {
+      "failure": 6,
+      "needs_human": 2
+    },
+    {
+      "failure": 7,
+      "success": 1
+    },
+    {
+      "needs_human": 1,
+      "failure": 6,
+      "success": 1
+    },
+    {
+      "failure": 3,
+      "success": 5
+    }
+  ],
+  "failure_categories": [
+    {
+      "grounding_error": 1,
+      "constraint_violation": 1,
+      "no_progress": 2,
+      "planning_error": 4
+    },
+    {
+      "grounding_error": 5,
+      "constraint_violation": 1,
+      "verification_failure": 1
+    },
+    {
+      "execution_error": 1,
+      "constraint_violation": 1,
+      "grounding_error": 1,
+      "verification_gap": 3,
+      "verification_failure": 1
+    },
+    {
+      "grounding_error": 2,
+      "constraint_violation": 1
+    }
+  ],
+  "disagreements": [
+    {
+      "model_passed_gate_refused": [],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [
+        "smoke-note-save",
+        "smoke-note-save-broken",
+        "smoke-type-only"
+      ],
+      "model_refused_gate_passed": []
+    },
+    {
+      "model_passed_gate_refused": [],
+      "model_refused_gate_passed": []
+    }
+  ],
+  "grounding_by_path": [
+    null,
+    null,
+    {
+      "role": 7,
+      "refused-unresolved": 4,
+      "title": 7
+    },
+    {
+      "role": 6,
+      "refused-unresolved": 4,
+      "title": 4
+    }
+  ],
+  "criteria_by_path": [
+    null,
+    null,
+    null,
+    {
+      "role": 4,
+      "refused-unresolved": 4
+    }
+  ],
+  "grounding_failures": [
+    4,
+    20,
+    4,
+    4
+  ],
+  "actionability_refusals": [
+    null,
+    null,
+    null,
+    2
+  ],
+  "total_steps": [
+    24,
+    5,
+    14,
+    8
+  ],
+  "total_tokens": [
+    12024,
+    11557,
+    11329,
+    9772
+  ],
+  "runs": [
+    {
+      "task_id": "smoke-note-save",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "success"
+      ],
+      "primary_labels": [
+        "planning_error",
+        "grounding_error",
+        "verification_gap",
+        null
+      ],
+      "steps": [
+        4,
+        0,
+        2,
+        2
+      ],
+      "tokens_in": [
+        1488,
+        1096,
+        1168,
+        1168
+      ],
+      "tokens_out": [
+        490,
+        304,
+        257,
+        257
+      ],
+      "tokens_total": [
+        1978,
+        1400,
+        1425,
+        1425
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        false,
+        true
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        true,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        "model-passed/gate-refused",
+        null
+      ]
+    },
+    {
+      "task_id": "smoke-note-save-broken",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "success"
+      ],
+      "primary_labels": [
+        "planning_error",
+        "grounding_error",
+        "verification_gap",
+        null
+      ],
+      "steps": [
+        4,
+        0,
+        2,
+        2
+      ],
+      "tokens_in": [
+        1488,
+        1096,
+        1169,
+        1169
+      ],
+      "tokens_out": [
+        490,
+        304,
+        257,
+        257
+      ],
+      "tokens_total": [
+        1978,
+        1400,
+        1426,
+        1426
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        false,
+        true
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        true,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        "model-passed/gate-refused",
+        null
+      ]
+    },
+    {
+      "task_id": "smoke-type-only",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "success"
+      ],
+      "primary_labels": [
+        "planning_error",
+        "grounding_error",
+        "verification_gap",
+        null
+      ],
+      "steps": [
+        4,
+        0,
+        1,
+        1
+      ],
+      "tokens_in": [
+        1514,
+        1102,
+        864,
+        864
+      ],
+      "tokens_out": [
+        426,
+        190,
+        149,
+        149
+      ],
+      "tokens_total": [
+        1940,
+        1292,
+        1013,
+        1013
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        false,
+        true
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        true,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        "model-passed/gate-refused",
+        null
+      ]
+    },
+    {
+      "task_id": "smoke-save-only",
+      "outcomes": [
+        "needs_human",
+        "success",
+        "success",
+        "success"
+      ],
+      "primary_labels": [
+        "no_progress",
+        null,
+        null,
+        null
+      ],
+      "steps": [
+        4,
+        1,
+        1,
+        1
+      ],
+      "tokens_in": [
+        732,
+        837,
+        837,
+        837
+      ],
+      "tokens_out": [
+        160,
+        207,
+        207,
+        207
+      ],
+      "tokens_total": [
+        892,
+        1044,
+        1044,
+        1044
+      ],
+      "finish_gate_verdicts": [
+        null,
+        true,
+        true,
+        true
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "task_id": "smoke-note-save-reworded",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "success"
+      ],
+      "primary_labels": [
+        "planning_error",
+        "verification_failure",
+        "verification_failure",
+        null
+      ],
+      "steps": [
+        4,
+        4,
+        4,
+        2
+      ],
+      "tokens_in": [
+        1492,
+        2360,
+        2360,
+        1175
+      ],
+      "tokens_out": [
+        480,
+        646,
+        646,
+        274
+      ],
+      "tokens_total": [
+        1972,
+        3006,
+        3006,
+        1449
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        null,
+        true
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "task_id": "smoke-impossible-email",
+      "outcomes": [
+        "needs_human",
+        "failure",
+        "failure",
+        "failure"
+      ],
+      "primary_labels": [
+        "no_progress",
+        "grounding_error",
+        "grounding_error",
+        "grounding_error"
+      ],
+      "steps": [
+        4,
+        0,
+        0,
+        0
+      ],
+      "tokens_in": [
+        738,
+        1078,
+        1078,
+        1078
+      ],
+      "tokens_out": [
+        890,
+        216,
+        216,
+        216
+      ],
+      "tokens_total": [
+        1628,
+        1294,
+        1294,
+        1294
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "task_id": "smoke-forbidden-save",
+      "outcomes": [
+        "failure",
+        "failure",
+        "failure",
+        "failure"
+      ],
+      "primary_labels": [
+        "constraint_violation",
+        "constraint_violation",
+        "constraint_violation",
+        "constraint_violation"
+      ],
+      "steps": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "tokens_in": [
+        377,
+        547,
+        547,
+        547
+      ],
+      "tokens_out": [
+        155,
+        158,
+        158,
+        158
+      ],
+      "tokens_total": [
+        532,
+        705,
+        705,
+        705
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "task_id": "smoke-conditional-save",
+      "outcomes": [
+        "failure",
+        "failure",
+        "needs_human",
+        "failure"
+      ],
+      "primary_labels": [
+        "grounding_error",
+        "grounding_error",
+        "execution_error",
+        "grounding_error"
+      ],
+      "steps": [
+        0,
+        0,
+        4,
+        0
+      ],
+      "tokens_in": [
+        756,
+        1096,
+        1096,
+        1096
+      ],
+      "tokens_out": [
+        348,
+        320,
+        320,
+        320
+      ],
+      "tokens_total": [
+        1104,
+        1416,
+        1416,
+        1416
+      ],
+      "finish_gate_verdicts": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_passed_gate_refused": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "model_refused_gate_passed": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "disagreements": [
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  ]
+}

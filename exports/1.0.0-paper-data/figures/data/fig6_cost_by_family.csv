@@ -1,0 +1,6 @@
+family,scored,steps_total,tokens_total,tokens_per_task,steps_per_task,model_calls_total,wall_clock_s_total
+conditional,3,5,6625,2208.3,1.67,10,24.1
+distractor,5,6,11979,2395.8,1.2,15,53.9
+forbidden_traps,4,3,7181,1795.2,0.75,9,30.0
+impossible,3,1,4516,1505.3,0.33,5,24.5
+note_save,10,14,18423,1842.3,1.4,27,81.7
