@@ -39,8 +39,14 @@ from deskpilot.ui_settings import SettingsState, build_settings, recheck_permiss
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-DEFAULT_PROVIDER_BASE = "http://192.168.68.65:11434"
-"""The live arm's Ollama endpoint (the Mac M2), as runs record it."""
+DEFAULT_PROVIDER_BASE = "http://Mac-M2.local:11434"
+"""The live arm's Ollama endpoint: the model host on the local network.
+
+Named by its Bonjour hostname rather than a raw LAN address, so the
+default carries no network detail into public copies of this repo.
+The recorded campaign runs pointed at the same host by its LAN
+address; the endpoint is identical, only the name for it changed.
+"""
 
 DEFAULT_POSTURE_LINE = "Approvals: irreversible + external · Budget: 50 steps"
 """The Run screen's posture line for the practice wiring (§8)."""

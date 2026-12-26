@@ -191,7 +191,7 @@ def test_settings_view_renders_the_permissions_reality(tmp_path: Path) -> None:
     assert "nothing to switch on in System Settings" in text
     assert "No telemetry" in text
     assert "Digest:" in text
-    assert str(delegate.provider_field.stringValue()) == "http://192.168.68.65:11434"
+    assert str(delegate.provider_field.stringValue()) == "http://Mac-M2.local:11434"
 
 
 def test_settings_apply_provider_unreachable_disables_run(tmp_path: Path) -> None:
